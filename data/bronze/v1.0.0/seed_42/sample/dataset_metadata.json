@@ -1,0 +1,214 @@
+{
+  "dataset_version": "1.0.0",
+  "generator_version": "1.0.0",
+  "profile": "sample",
+  "seed": 42,
+  "deterministic": true,
+  "reading_interval_minutes": 5,
+  "counts": {
+    "products": 5,
+    "shipments": 10,
+    "readings": 1467,
+    "scenarios": {
+      "long_high": 1,
+      "long_low": 1,
+      "multiple": 1,
+      "normal": 4,
+      "short_high": 2,
+      "short_low": 1
+    },
+    "units": {
+      "C": 1022,
+      "F": 445
+    },
+    "anomalies": {
+      "enabled": false,
+      "missing_readings_injected": 0,
+      "duplicate_readings_injected": 0,
+      "invalid_units_injected": 0
+    }
+  },
+  "output_formats": [
+    "csv",
+    "json"
+  ],
+  "generation_config": {
+    "profile": "sample",
+    "seed": 42,
+    "num_shipments": 10,
+    "min_readings_per_shipment": 120,
+    "max_readings_per_shipment": 180,
+    "interval_minutes": 5,
+    "fahrenheit_shipment_ratio": 0.3,
+    "base_start_time": "2026-10-01T00:00:00Z",
+    "output_dir": "data/bronze/v1.0.0/seed_42/sample",
+    "products": [
+      {
+        "product_id": 1,
+        "product_name": "VaxGuard-Alpha",
+        "min_temperature": 2.0,
+        "max_temperature": 8.0,
+        "description": "Refrigerated viral-vector vaccine requiring standard 2 C to 8 C cold chain."
+      },
+      {
+        "product_id": 2,
+        "product_name": "ImmunoShield-Beta",
+        "min_temperature": 2.0,
+        "max_temperature": 8.0,
+        "description": "Adjuvanted recombinant protein vaccine stored between 2 C and 8 C."
+      },
+      {
+        "product_id": 3,
+        "product_name": "CryoVax-Gamma",
+        "min_temperature": -25.0,
+        "max_temperature": -15.0,
+        "description": "Frozen mRNA suspension vaccine maintained at -25 C to -15 C."
+      },
+      {
+        "product_id": 4,
+        "product_name": "UltraCold-Delta",
+        "min_temperature": -80.0,
+        "max_temperature": -60.0,
+        "description": "Ultra-cold lyophilized mRNA vaccine requiring -80 C to -60 C dry-ice transit."
+      },
+      {
+        "product_id": 5,
+        "product_name": "AeroMune-Epsilon",
+        "min_temperature": 2.0,
+        "max_temperature": 8.0,
+        "description": "Pediatric conjugate vaccine requiring strict freeze protection at 2 C to 8 C."
+      }
+    ],
+    "lanes": [
+      {
+        "lane": "US-EWR -> DE-FRA",
+        "origin": "Newark, NJ (EWR)",
+        "destination": "Frankfurt, Germany (FRA)"
+      },
+      {
+        "lane": "BE-BRU -> US-ORD",
+        "origin": "Brussels, Belgium (BRU)",
+        "destination": "Chicago, IL (ORD)"
+      },
+      {
+        "lane": "CH-ZRH -> SG-SIN",
+        "origin": "Zurich, Switzerland (ZRH)",
+        "destination": "Singapore (SIN)"
+      },
+      {
+        "lane": "IN-HYD -> GB-LHR",
+        "origin": "Hyderabad, India (HYD)",
+        "destination": "London, UK (LHR)"
+      },
+      {
+        "lane": "DE-FRA -> JP-NRT",
+        "origin": "Frankfurt, Germany (FRA)",
+        "destination": "Tokyo, Japan (NRT)"
+      },
+      {
+        "lane": "US-IND -> CA-YYZ",
+        "origin": "Indianapolis, IN (IND)",
+        "destination": "Toronto, Canada (YYZ)"
+      },
+      {
+        "lane": "NL-AMS -> AU-SYD",
+        "origin": "Amsterdam, Netherlands (AMS)",
+        "destination": "Sydney, Australia (SYD)"
+      },
+      {
+        "lane": "IE-DUB -> BR-GRU",
+        "origin": "Dublin, Ireland (DUB)",
+        "destination": "Sao Paulo, Brazil (GRU)"
+      }
+    ],
+    "carriers": [
+      "AeroCold Logistics",
+      "PolarFreight Express",
+      "MedLine Air Cargo",
+      "CryoTransit Global",
+      "VaxCourier International"
+    ],
+    "excursions": {
+      "scenario_weights": {
+        "normal": 0.4,
+        "short_high": 0.15,
+        "long_high": 0.15,
+        "short_low": 0.1,
+        "long_low": 0.1,
+        "multiple": 0.1
+      },
+      "short_min_readings": 3,
+      "short_max_readings": 6,
+      "long_min_readings": 16,
+      "long_max_readings": 42,
+      "multiple_min_events": 2,
+      "multiple_max_events": 3,
+      "short_min_delta_c": 2.0,
+      "short_max_delta_c": 5.5,
+      "long_min_delta_c": 3.5,
+      "long_max_delta_c": 10.5
+    },
+    "anomalies": {
+      "enabled": false,
+      "missing_reading_rate": 0.0,
+      "duplicate_reading_rate": 0.0,
+      "invalid_unit_rate": 0.0,
+      "invalid_units": [
+        "K",
+        "CELSIUS",
+        "UNKNOWN",
+        ""
+      ]
+    }
+  },
+  "files": [
+    {
+      "filename": "products.csv",
+      "relative_path": "products/products.csv",
+      "format": "csv",
+      "record_count": 5,
+      "size_bytes": 566,
+      "sha256": "12eab105054f8f6e2f1273cad3f1eec00224961323096a0444f12066a89a7a21"
+    },
+    {
+      "filename": "products.json",
+      "relative_path": "products/products.json",
+      "format": "json",
+      "record_count": 5,
+      "size_bytes": 1101,
+      "sha256": "1d807be28e3102ddbc9362ba950dd663594044bde989f4973b230327f76c0a28"
+    },
+    {
+      "filename": "shipments.csv",
+      "relative_path": "shipments/shipments.csv",
+      "format": "csv",
+      "record_count": 10,
+      "size_bytes": 1593,
+      "sha256": "7961064e60d255308355f14719f1d0ecbbb95643af1d1f8ef1935ab9d94a5200"
+    },
+    {
+      "filename": "shipments.json",
+      "relative_path": "shipments/shipments.json",
+      "format": "json",
+      "record_count": 10,
+      "size_bytes": 3355,
+      "sha256": "bb7650ffa2850c95ba0634e3c8fa7d9a3c80db05c4dc17756764033d65425a81"
+    },
+    {
+      "filename": "temperature_readings.csv",
+      "relative_path": "temperature_readings/temperature_readings.csv",
+      "format": "csv",
+      "record_count": 1467,
+      "size_bytes": 130241,
+      "sha256": "1a02aec24bc35ebe8b4f83c1d3369c798c0e2c1e095fe24421e332fb59b2d05b"
+    },
+    {
+      "filename": "temperature_readings.json",
+      "relative_path": "temperature_readings/temperature_readings.json",
+      "format": "json",
+      "record_count": 1467,
+      "size_bytes": 285516,
+      "sha256": "5b0c33a3a334d714f33ba4bd39a712048d878f28b96327574316e6d628c7604e"
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+product_id,product_name,min_temperature,max_temperature,description
+1,VaxGuard-Alpha,2.0,8.0,Refrigerated viral-vector vaccine requiring standard 2 C to 8 C cold chain.
+2,ImmunoShield-Beta,2.0,8.0,Adjuvanted recombinant protein vaccine stored between 2 C and 8 C.
+3,CryoVax-Gamma,-25.0,-15.0,Frozen mRNA suspension vaccine maintained at -25 C to -15 C.
+4,UltraCold-Delta,-80.0,-60.0,Ultra-cold lyophilized mRNA vaccine requiring -80 C to -60 C dry-ice transit.
+5,AeroMune-Epsilon,2.0,8.0,Pediatric conjugate vaccine requiring strict freeze protection at 2 C to 8 C.

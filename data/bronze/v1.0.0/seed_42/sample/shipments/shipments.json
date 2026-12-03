@@ -1,0 +1,112 @@
+[
+  {
+    "shipment_id": "SHP-00001",
+    "product_id": 1,
+    "logger_id": "LOG-00001",
+    "lane": "US-EWR -> DE-FRA",
+    "carrier": "PolarFreight Express",
+    "origin": "Newark, NJ (EWR)",
+    "destination": "Frankfurt, Germany (FRA)",
+    "dispatch_time": "2026-10-01T13:25:00Z",
+    "delivery_time": "2026-10-02T03:00:00Z"
+  },
+  {
+    "shipment_id": "SHP-00002",
+    "product_id": 4,
+    "logger_id": "LOG-00002",
+    "lane": "DE-FRA -> JP-NRT",
+    "carrier": "PolarFreight Express",
+    "origin": "Frankfurt, Germany (FRA)",
+    "destination": "Tokyo, Japan (NRT)",
+    "dispatch_time": "2026-10-02T00:25:00Z",
+    "delivery_time": "2026-10-02T11:25:00Z"
+  },
+  {
+    "shipment_id": "SHP-00003",
+    "product_id": 3,
+    "logger_id": "LOG-00003",
+    "lane": "BE-BRU -> US-ORD",
+    "carrier": "AeroCold Logistics",
+    "origin": "Brussels, Belgium (BRU)",
+    "destination": "Chicago, IL (ORD)",
+    "dispatch_time": "2026-10-01T03:25:00Z",
+    "delivery_time": "2026-10-01T15:20:00Z"
+  },
+  {
+    "shipment_id": "SHP-00004",
+    "product_id": 2,
+    "logger_id": "LOG-00004",
+    "lane": "US-IND -> CA-YYZ",
+    "carrier": "VaxCourier International",
+    "origin": "Indianapolis, IN (IND)",
+    "destination": "Toronto, Canada (YYZ)",
+    "dispatch_time": "2026-10-01T01:55:00Z",
+    "delivery_time": "2026-10-01T13:10:00Z"
+  },
+  {
+    "shipment_id": "SHP-00005",
+    "product_id": 5,
+    "logger_id": "LOG-00005",
+    "lane": "IE-DUB -> BR-GRU",
+    "carrier": "VaxCourier International",
+    "origin": "Dublin, Ireland (DUB)",
+    "destination": "Sao Paulo, Brazil (GRU)",
+    "dispatch_time": "2026-10-01T12:05:00Z",
+    "delivery_time": "2026-10-01T22:35:00Z"
+  },
+  {
+    "shipment_id": "SHP-00006",
+    "product_id": 1,
+    "logger_id": "LOG-00006",
+    "lane": "DE-FRA -> JP-NRT",
+    "carrier": "VaxCourier International",
+    "origin": "Frankfurt, Germany (FRA)",
+    "destination": "Tokyo, Japan (NRT)",
+    "dispatch_time": "2026-10-01T11:45:00Z",
+    "delivery_time": "2026-10-02T02:20:00Z"
+  },
+  {
+    "shipment_id": "SHP-00007",
+    "product_id": 5,
+    "logger_id": "LOG-00007",
+    "lane": "IN-HYD -> GB-LHR",
+    "carrier": "AeroCold Logistics",
+    "origin": "Hyderabad, India (HYD)",
+    "destination": "London, UK (LHR)",
+    "dispatch_time": "2026-10-01T21:15:00Z",
+    "delivery_time": "2026-10-02T07:20:00Z"
+  },
+  {
+    "shipment_id": "SHP-00008",
+    "product_id": 3,
+    "logger_id": "LOG-00008",
+    "lane": "DE-FRA -> JP-NRT",
+    "carrier": "AeroCold Logistics",
+    "origin": "Frankfurt, Germany (FRA)",
+    "destination": "Tokyo, Japan (NRT)",
+    "dispatch_time": "2026-10-01T07:05:00Z",
+    "delivery_time": "2026-10-01T21:30:00Z"
+  },
+  {
+    "shipment_id": "SHP-00009",
+    "product_id": 4,
+    "logger_id": "LOG-00009",
+    "lane": "NL-AMS -> AU-SYD",
+    "carrier": "MedLine Air Cargo",
+    "origin": "Amsterdam, Netherlands (AMS)",
+    "destination": "Sydney, Australia (SYD)",
+    "dispatch_time": "2026-10-01T20:25:00Z",
+    "delivery_time": "2026-10-02T08:45:00Z"
+  },
+  {
+    "shipment_id": "SHP-00010",
+    "product_id": 2,
+    "logger_id": "LOG-00010",
+    "lane": "CH-ZRH -> SG-SIN",
+    "carrier": "MedLine Air Cargo",
+    "origin": "Zurich, Switzerland (ZRH)",
+    "destination": "Singapore (SIN)",
+    "dispatch_time": "2026-10-01T06:50:00Z",
+    "delivery_time": "2026-10-01T18:35:00Z"
+  }
+]
