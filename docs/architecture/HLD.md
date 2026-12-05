@@ -99,6 +99,7 @@ Responsibilities:
 - Handle requests from the frontend.
 - Validate uploaded files and user inputs.
 - Coordinate data processing.
+- Register and coordinate pipeline jobs, and expose their execution status and results.
 - Retrieve shipment information from PostgreSQL.
 - Manage business rules and user permissions.
 - Communicate with the AI agent.
@@ -126,7 +127,7 @@ The data pipeline processes temperature logger data using a Bronze–Silver–Go
 - Calculates excursion event counts.
 - Calculates minimum, maximum and peak temperatures.
 - Calculates Mean Kinetic Temperature (MKT).
-- Determines product-specific rule compliance.
+- Detects excursions and evaluates product compliance using product-specific temperature limits and excursion rules.
 
 ### 4.4 Database and Storage
 
@@ -215,7 +216,7 @@ The final model and runtime choice may change.
 
 ## 7. Proposed Data Storage Structure
 
-Bronze storage is organized by dataset version, random seed, and generation profile (`sample` or `full`), while Silver and Gold hold processed outputs:
+Bronze storage is organized by dataset version, random seed, and generation profile (`sample` or `full`). Silver and Gold are planned for processed outputs and are not yet implemented:
 
 ```text
 data/
@@ -274,10 +275,11 @@ The exact container configuration will be finalized during implementation.
 |---|---|---|
 | Raw file storage | Local filesystem | Proposed |
 | Dataset organization | Versioned and seeded Bronze folders with CSV and standard JSON files | Confirmed |
-| Database | PostgreSQL | Proposed |
-| Vector search | pgvector | Proposed |
-| Data processing | Separate Python pipeline | Proposed |
-| Pipeline triggering | Backend-triggered processing job | To be refined |
+| Database | PostgreSQL | Accepted |
+| Vector search | pgvector | Accepted |
+| Backend | FastAPI | Accepted |
+| Data processing | Separate Python pipeline | Accepted |
+| Pipeline triggering | Backend-coordinated processing job | Accepted |
 | LLM runtime | Ollama | Proposed |
 | Human approval | Backend-enforced QA approval | Required |
 | Deployment | Docker Compose | Proposed |
