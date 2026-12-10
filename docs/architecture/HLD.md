@@ -49,12 +49,14 @@ flowchart TD
     UP["File Upload"]
     BR["Bronze: Raw CSV / JSON"]
     SIL["Silver: Cleaned and Validated Data"]
-    GOLD["Gold: Shipment Metrics"]
+    CFG["Structured Python product-rule configuration"]
+    GOLD["Gold: Shipment Metrics and Product-Rule PASS / FAIL / NOT_EVALUATED"]
 
     DB[("PostgreSQL + pgvector")]
 
-    AG["Disposition Agent"]
+    AG["Disposition Agent: interprets evidence and drafts recommendation"]
     RAG["RAG Document Retrieval"]
+    DOC["SOPs and five fictional product stability sheets"]
     LLM["LLM via Ollama (proposed)"]
 
     U --> FE
@@ -64,12 +66,15 @@ flowchart TD
     UP --> BR
     BR --> SIL
     SIL --> GOLD
+    CFG --> GOLD
     GOLD --> DB
 
     API <--> DB
     API --> AG
-    AG --> DB
+    DB -->|calculated metrics and product limits| AG
+    AG -->|draft recommendation and tool trace| DB
     AG --> RAG
+    DOC --> RAG
     RAG --> LLM
     AG --> LLM
     AG --> API
@@ -127,7 +132,10 @@ The data pipeline processes temperature logger data using a Bronze–Silver–Go
 - Calculates excursion event counts.
 - Calculates minimum, maximum and peak temperatures.
 - Calculates Mean Kinetic Temperature (MKT).
-- Detects excursions and evaluates product compliance using product-specific temperature limits and excursion rules.
+- Detects and groups excursions using product-specific temperature limits and configured excursion rules.
+- Calculates the product-rule evaluation result and stores it in the Gold shipment excursion summary: `PASS` when evaluated rules pass, `FAIL` when evaluated rules fail, or `NOT_EVALUATED` when missing or invalid data prevents reliable evaluation.
+
+Machine-readable product-specific excursion rules will initially be maintained in structured Python configuration. All product data and rules are fictional and synthetic, not real medical guidance. The five human-readable fictional product stability sheets will support QA review and RAG retrieval; their values will be kept consistent with the structured configuration, preferably by generating the sheets from it or validating them against it.
 
 ### 4.4 Database and Storage
 
@@ -154,21 +162,19 @@ The AI layer will assist QA analysts in investigating temperature excursions.
 
 **RAG responsibilities:**
 - Retrieve relevant SOP sections.
-- Retrieve relevant vaccine stability information.
+- Retrieve relevant sections from five human-readable fictional vaccine stability sheets.
 - Use product-specific metadata to retrieve applicable documents.
 - Provide relevant evidence to the language model.
 - Support answers with document citations.
 
 **Disposition Agent responsibilities:**
-- Retrieve shipment metrics.
-- Retrieve product-specific temperature limits.
-- Retrieve relevant SOP and stability evidence.
-- Analyze the collected information.
-- Recommend Release, Quarantine or Reject.
-- Create a pending disposition recommendation.
-- Record the reasoning and tool-call trace.
+- Retrieve calculated shipment metrics and product limits from the database.
+- Retrieve relevant SOP and product stability evidence through RAG.
+- Interpret the combined calculated results and retrieved evidence, and explain its findings with document citations.
+- Draft a `RELEASE`, `QUARANTINE` or `REJECT` recommendation with supporting reasoning.
+- Record the draft recommendation and tool-call trace.
 
-The AI agent must not independently finalize shipment disposition.
+The agent must not replace deterministic pipeline calculations or independently finalize shipment disposition. An authorized human QA approver must review the draft and evidence, then approve or override the recommendation through backend-enforced authorization. Decisions and overrides must be recorded in the audit log.
 
 ### 4.6 LLM Runtime
 
@@ -188,14 +194,14 @@ The final model and runtime choice may change.
 2. The backend validates the uploaded file and saves the original file in Bronze storage.
 3. The Python data pipeline processes the uploaded data.
 4. Cleaned readings are stored in the Silver layer.
-5. Excursions and shipment-level metrics are calculated in the Gold layer.
+5. The pipeline detects and groups excursions, calculates shipment metrics, applies deterministic product-specific rules, and stores `PASS`, `FAIL`, or `NOT_EVALUATED` in the Gold shipment summary.
 6. Processed information is stored in PostgreSQL.
 7. The dashboard displays shipment conditions and alerts.
 8. A QA analyst requests an AI-assisted shipment investigation.
-9. The disposition agent retrieves shipment metrics and relevant SOP/stability evidence.
-10. The agent generates a disposition recommendation.
-11. The recommendation remains pending until an authorized QA approver reviews it.
-12. The approver accepts or overrides the recommendation.
+9. The disposition agent retrieves calculated metrics and product limits, searches relevant SOP and stability sheets through RAG, and interprets the combined evidence.
+10. The agent drafts a cited disposition recommendation with supporting reasoning; it does not recalculate pipeline metrics or finalize the disposition.
+11. The draft remains pending until an authorized QA approver reviews the recommendation and evidence.
+12. The approver approves or overrides the recommendation through backend-enforced authorization.
 13. The final decision and related actions are recorded in the audit log.
 
 ## 6. Proposed Technology Stack
@@ -296,6 +302,9 @@ The following decisions may be refined during development:
 6. Authentication implementation.
 7. Detailed AI agent tools and execution workflow.
 8. Final deployment configuration.
+9. Exact excursion start/end, duration, gap-handling, and event-grouping rules.
+10. Peak-temperature meaning and MKT calculation inputs, formula, units, and rounding.
+11. Whether durable pipeline execution history (run status, configuration version, and execution timestamps) is needed beyond the latest summary timestamp.
 
 ## 12. Document Change History
 

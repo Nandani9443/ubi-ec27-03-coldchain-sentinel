@@ -38,10 +38,13 @@ An out-of-range temperature event triggers investigation. It does not automatica
 
 The final decision depends on:
 - Excursion duration and severity.
+- Deterministic product-rule evaluation performed by the Python pipeline.
 - Product-specific stability information.
 - Applicable SOP instructions.
 - AI-generated evidence-based recommendation.
 - Authorized human QA review.
+
+The pipeline calculates and records the product-rule result. The Disposition Agent interprets those calculated results together with retrieved SOP and stability evidence; it does not replace the pipeline calculations.
 
 ### 1.5 Human approval is mandatory
 
@@ -51,9 +54,9 @@ The AI agent can recommend one of the following actions:
 - QUARANTINE
 - REJECT
 
-However, the AI agent cannot finalize the shipment disposition.
+The Disposition Agent may interpret evidence and draft a recommendation with reasoning and document citations, but it cannot replace deterministic pipeline calculations or finalize the shipment disposition.
 
-Only an authorized QA approver can approve or override the recommendation. The backend must enforce this restriction.
+Only an authorized QA approver can review the draft and evidence, approve or override the recommendation, and finalize the disposition. The backend must enforce this restriction, and all decisions and overrides must be auditable.
 
 ## 2. Dataset assumptions
 
@@ -125,7 +128,11 @@ Excursions are derived from validated temperature readings by the processing pip
 
 The `excursions` table stores detected events rather than storing a separate event record for every out-of-range reading.
 
-The exact event grouping and duration calculation rules will be documented in the pipeline design.
+The following excursion-calculation decisions remain for the pipeline implementation phase:
+- How excursion start and end times are determined.
+- How duration is calculated from five-minute readings.
+- How missing readings and gaps affect exposure duration.
+- How multiple excursion events are grouped.
 
 ### 3.3 Shipment summary
 
@@ -137,19 +144,24 @@ It includes metrics such as:
 - Total time out of range.
 - Peak temperature.
 - Mean Kinetic Temperature (MKT).
-- Pass/fail result.
+- Product-rule evaluation status (`PASS`, `FAIL`, or `NOT_EVALUATED`), calculated deterministically by the Python pipeline. `NOT_EVALUATED` means the required data was missing or invalid, so evaluation could not be performed reliably.
 
 Historical processing runs are not maintained in this table in Version 1.
+The `processed_at` value does not provide complete processing-run history. Durable pipeline execution history, including run status, configuration version, and execution timestamps, remains a future design consideration.
+
+The following Gold metric definitions must be finalized during pipeline implementation:
+- The exact meaning of peak temperature.
+- The MKT formula, input readings, units, and rounding policy.
 
 ### 3.4 Product stability information
 
 The `products` table stores basic operating temperature limits.
 
-Detailed product stability conditions, permitted excursion durations, and supporting explanations are maintained in product stability documents and retrieved through RAG.
+Machine-readable product-specific excursion rules will initially reside in structured Python configuration and be applied by the pipeline for deterministic evaluation. No `product_stability_rules` table is used in Version 1. The five fictional vaccine stability sheets are planned human-readable reference documents for QA users and RAG evidence; supporting SOP documents are also retrieved through RAG. The product data and rules are synthetic and are not real medical guidance. Keep the sheets consistent with the configuration, preferably by generating them from it or validating their values against it. Moving rules into PostgreSQL may be considered later if application-based administrative editing becomes necessary.
 
 ### 3.5 Documents and chunks
 
-Original SOP and product stability documents are stored as files.
+Original SOP documents and the five fictional product stability reference sheets are planned as human-readable files for QA users and RAG retrieval.
 
 The database stores their metadata in `documents` and extracted chunks in `document_chunks`.
 
@@ -199,7 +211,12 @@ The following details remain to be finalized during implementation:
 | LLM model | Select after hardware testing |
 | Embedding model | Select before creating vector columns |
 | Vector dimensions | Determined by embedding model |
-| Excursion duration calculation | Define in pipeline design |
+| Excursion start/end determination | Define in pipeline design |
+| Duration calculation from five-minute readings | Define in pipeline design |
+| Missing readings and gaps' effect on exposure duration | Define in pipeline design |
+| Grouping multiple excursion events | Define in pipeline design |
+| Peak temperature definition | Define in pipeline design |
+| MKT formula, inputs, units, and rounding | Define in pipeline design |
 | Missing reading handling | Define in data-quality and pipeline design |
 | Duplicate reading handling | Define in pipeline design |
 | Data-quality check execution history | Refine during implementation |

@@ -16,7 +16,7 @@ The design contains 14 tables:
 | 2 | shipments | Shipment information and assigned logger |
 | 3 | logger_readings | Temperature readings associated with shipments |
 | 4 | excursions | Detected out-of-range temperature events |
-| 5 | shipment_excursion_summary | Gold-level shipment metrics |
+| 5 | shipment_excursion_summary | Gold-level shipment metrics and product-rule evaluation status |
 | 6 | data_quality_checks | Data validation results |
 | 7 | users | Application users and roles |
 | 8 | agent_runs | Individual AI investigation executions |
@@ -52,8 +52,8 @@ erDiagram
     PRODUCTS {
         int product_id PK
         varchar product_name UK
-        numeric min_temperature
-        numeric max_temperature
+        numeric min_temperature_c
+        numeric max_temperature_c
         text description
         timestamptz created_at
     }
@@ -74,11 +74,13 @@ erDiagram
     LOGGER_READINGS {
         bigint reading_id PK
         varchar shipment_id FK
-        varchar logger_id
-        int product_id
-        timestamptz timestamp
-        numeric temperature
-        varchar unit
+        timestamptz recorded_at
+        numeric source_temperature
+        varchar source_unit
+        numeric temperature_celsius
+        text source_file_path
+        varchar source_file_sha256
+        bigint source_record_number
     }
 
     EXCURSIONS {
@@ -87,8 +89,8 @@ erDiagram
         timestamptz start_time
         timestamptz end_time
         numeric duration_minutes
-        numeric min_temperature
-        numeric max_temperature
+        numeric min_temperature_c
+        numeric max_temperature_c
         varchar excursion_type
     }
 
@@ -98,9 +100,9 @@ erDiagram
         int total_readings
         int excursion_count
         numeric total_time_out_of_range_minutes
-        numeric peak_temperature
-        numeric mkt
-        varchar pass_fail
+        numeric peak_temperature_c
+        numeric mkt_celsius
+        varchar product_rule_status
         timestamptz processed_at
     }
 
@@ -224,17 +226,20 @@ erDiagram
 - Product minimum temperature must be lower than maximum temperature.
 - Delivery time, when present, must not precede dispatch time.
 - Excursion end time must not precede excursion start time.
+- `shipment_excursion_summary.product_rule_status` must be NOT NULL and restricted to `PASS`, `FAIL`, or `NOT_EVALUATED` (`NOT_EVALUATED` means missing or invalid data prevents reliable evaluation).
 - Recommended actions and final actions must be restricted to `RELEASE`, `QUARANTINE`, or `REJECT`.
 - User roles must be restricted to the supported application roles.
 - Only authorized QA approvers can create approval records and finalize decisions.
 
 ## 5. Notes
 
-- Temperature readings are stored in the database after the required validation and normalization process. Original uploaded files remain in Bronze storage.
-- Product temperature limits are maintained in the `products` table in Celsius.
-- Detailed stability rules and SOP instructions are stored as documents and retrieved through RAG.
+- Temperature readings are stored in the database after the required validation and normalization process. Silver rows retain the original temperature/unit, normalized Celsius, and Bronze source path, SHA-256 checksum, and source record number. Original uploaded files remain in Bronze storage. Product, logger, lane, and carrier are derived from the referenced shipment rather than duplicated in each Silver row.
+- Basic product temperature limits are maintained in the `products` table in Celsius. Deterministic machine-readable excursion rules will initially reside in structured Python configuration and be used by the pipeline for product-rule evaluation; no product-stability-rules table is introduced in this design.
+- Five fictional vaccine stability sheets are planned as human-readable reference documents for QA users and RAG retrieval, alongside SOP documents. Product data and rules are fictional/synthetic and are not real medical guidance. The sheets and structured configuration must be kept consistent, preferably by generating the sheets from the configuration or validating their values against it.
+- Detailed stability evidence and SOP instructions are planned to be stored as documents and retrieved through RAG. Moving machine-readable rules into PostgreSQL may be considered later if administrative editing through the application becomes necessary.
 - The `embedding` column uses PostgreSQL pgvector. Its vector dimension will be selected after choosing the embedding model.
-- `shipment_excursion_summary` represents the latest processed summary for a shipment. Processing history can be added later if required.
+- `shipment_excursion_summary` represents the latest processed summary for a shipment. `processed_at` records the summary's processing timestamp but is not a complete processing-run history. Durable execution history, including run status, configuration version, and execution timestamps, remains a future design consideration; no pipeline-run table is included in the initial six-table implementation.
+- Excursion start/end determination, duration calculation from five-minute readings, treatment of missing readings/gaps, and grouping of multiple events remain pipeline implementation decisions. Peak-temperature meaning and the MKT formula, input readings, units, and rounding policy must also be finalized in the Gold pipeline design.
 - `data_quality_checks.shipment_id` may be NULL for dataset-level checks that do not belong to a single shipment.
 
 ## 6. Design status
