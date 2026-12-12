@@ -3,9 +3,7 @@ name: ColdChain Sentinel CI
 
 on:
   push:
-    branches: [main]
   pull_request:
-    branches: [main]
 
 jobs:
   test:
@@ -42,13 +40,19 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install project and pytest
+      - name: Install project, development tools and pytest
         run: |
           python -m pip install --upgrade pip
-          pip install -e . pytest
+          pip install -e ".[dev]" pytest
+
+      - name: Run Ruff
+        run: ruff check .
 
       - name: Apply database migrations
         run: alembic upgrade head
 
-      - name: Run tests
+      - name: Run unit and integration tests
         run: pytest -v
+
+      - name: Build backend Docker image
+        run: docker build --tag coldchain-sentinel:ci .
