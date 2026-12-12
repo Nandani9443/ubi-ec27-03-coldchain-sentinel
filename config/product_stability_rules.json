@@ -1,0 +1,269 @@
+{
+  "configuration_name": "ColdChain Sentinel product stability rules",
+  "units": {
+    "temperature": "Celsius",
+    "duration": "minutes"
+  },
+  "rule_value_notice": "PROJECT ASSUMPTION — NOT REAL PHARMACEUTICAL GUIDANCE",
+  "products": [
+    {
+      "product_id": 1,
+      "product_name": "VaxGuard-Alpha",
+      "normal_storage_range": {
+        "minimum_c": {
+          "value": 2,
+          "inclusive": true
+        },
+        "maximum_c": {
+          "value": 8,
+          "inclusive": true
+        },
+        "classification": "EXISTING_SYNTHETIC_PRODUCT_DATA"
+      },
+      "excursion_rules": {
+        "classification": "PROJECT ASSUMPTION — NOT REAL PHARMACEUTICAL GUIDANCE",
+        "permitted_low_band": {
+          "status": "PERMITTED",
+          "minimum_c": {
+            "value": 0,
+            "inclusive": true
+          },
+          "maximum_c": {
+            "value": 2,
+            "inclusive": false
+          }
+        },
+        "permitted_high_band": {
+          "status": "PERMITTED",
+          "minimum_c": {
+            "value": 8,
+            "inclusive": false
+          },
+          "maximum_c": {
+            "value": 10,
+            "inclusive": true
+          }
+        }
+      },
+      "duration_limits": {
+        "classification": "PROJECT ASSUMPTION — NOT REAL PHARMACEUTICAL GUIDANCE",
+        "maximum_single_event": {
+          "minutes": 30,
+          "inclusive": true,
+          "applies_to": "continuous_out_of_range_episode"
+        },
+        "maximum_cumulative": {
+          "minutes": 90,
+          "inclusive": true,
+          "applies_to": "low_and_high_events_shared"
+        }
+      }
+    },
+    {
+      "product_id": 2,
+      "product_name": "ImmunoShield-Beta",
+      "normal_storage_range": {
+        "minimum_c": {
+          "value": 2,
+          "inclusive": true
+        },
+        "maximum_c": {
+          "value": 8,
+          "inclusive": true
+        },
+        "classification": "EXISTING_SYNTHETIC_PRODUCT_DATA"
+      },
+      "excursion_rules": {
+        "classification": "PROJECT ASSUMPTION — NOT REAL PHARMACEUTICAL GUIDANCE",
+        "permitted_low_band": {
+          "status": "PERMITTED",
+          "minimum_c": {
+            "value": -2,
+            "inclusive": true
+          },
+          "maximum_c": {
+            "value": 2,
+            "inclusive": false
+          }
+        },
+        "permitted_high_band": {
+          "status": "PERMITTED",
+          "minimum_c": {
+            "value": 8,
+            "inclusive": false
+          },
+          "maximum_c": {
+            "value": 12,
+            "inclusive": true
+          }
+        }
+      },
+      "duration_limits": {
+        "classification": "PROJECT ASSUMPTION — NOT REAL PHARMACEUTICAL GUIDANCE",
+        "maximum_single_event": {
+          "minutes": 45,
+          "inclusive": true,
+          "applies_to": "continuous_out_of_range_episode"
+        },
+        "maximum_cumulative": {
+          "minutes": 120,
+          "inclusive": true,
+          "applies_to": "low_and_high_events_shared"
+        }
+      }
+    },
+    {
+      "product_id": 3,
+      "product_name": "CryoVax-Gamma",
+      "normal_storage_range": {
+        "minimum_c": {
+          "value": -25,
+          "inclusive": true
+        },
+        "maximum_c": {
+          "value": -15,
+          "inclusive": true
+        },
+        "classification": "EXISTING_SYNTHETIC_PRODUCT_DATA"
+      },
+      "excursion_rules": {
+        "classification": "PROJECT ASSUMPTION — NOT REAL PHARMACEUTICAL GUIDANCE",
+        "permitted_low_band": {
+          "status": "PERMITTED",
+          "minimum_c": {
+            "value": -35,
+            "inclusive": true
+          },
+          "maximum_c": {
+            "value": -25,
+            "inclusive": false
+          }
+        },
+        "permitted_high_band": {
+          "status": "PERMITTED",
+          "minimum_c": {
+            "value": -15,
+            "inclusive": false
+          },
+          "maximum_c": {
+            "value": -5,
+            "inclusive": true
+          }
+        }
+      },
+      "duration_limits": {
+        "classification": "PROJECT ASSUMPTION — NOT REAL PHARMACEUTICAL GUIDANCE",
+        "maximum_single_event": {
+          "minutes": 20,
+          "inclusive": true,
+          "applies_to": "continuous_out_of_range_episode"
+        },
+        "maximum_cumulative": {
+          "minutes": 60,
+          "inclusive": true,
+          "applies_to": "low_and_high_events_shared"
+        }
+      }
+    },
+    {
+      "product_id": 4,
+      "product_name": "UltraCold-Delta",
+      "normal_storage_range": {
+        "minimum_c": {
+          "value": -80,
+          "inclusive": true
+        },
+        "maximum_c": {
+          "value": -60,
+          "inclusive": true
+        },
+        "classification": "EXISTING_SYNTHETIC_PRODUCT_DATA"
+      },
+      "excursion_rules": {
+        "classification": "PROJECT ASSUMPTION — NOT REAL PHARMACEUTICAL GUIDANCE",
+        "permitted_low_band": {
+          "status": "NONE_PERMITTED",
+          "source": "docs/stability/UltraCold-Delta.md explicitly states no permitted low excursion band."
+        },
+        "permitted_high_band": {
+          "status": "PERMITTED",
+          "minimum_c": {
+            "value": -60,
+            "inclusive": false
+          },
+          "maximum_c": {
+            "value": -55,
+            "inclusive": true
+          }
+        }
+      },
+      "duration_limits": {
+        "classification": "PROJECT ASSUMPTION — NOT REAL PHARMACEUTICAL GUIDANCE",
+        "maximum_single_event": {
+          "minutes": 15,
+          "inclusive": true,
+          "applies_to": "continuous_out_of_range_episode"
+        },
+        "maximum_cumulative": {
+          "minutes": 30,
+          "inclusive": true,
+          "applies_to": "high_events_only"
+        }
+      }
+    },
+    {
+      "product_id": 5,
+      "product_name": "AeroMune-Epsilon",
+      "normal_storage_range": {
+        "minimum_c": {
+          "value": 2,
+          "inclusive": true
+        },
+        "maximum_c": {
+          "value": 8,
+          "inclusive": true
+        },
+        "classification": "EXISTING_SYNTHETIC_PRODUCT_DATA"
+      },
+      "excursion_rules": {
+        "classification": "PROJECT ASSUMPTION — NOT REAL PHARMACEUTICAL GUIDANCE",
+        "permitted_low_band": {
+          "status": "PERMITTED",
+          "minimum_c": {
+            "value": -5,
+            "inclusive": true
+          },
+          "maximum_c": {
+            "value": 2,
+            "inclusive": false
+          }
+        },
+        "permitted_high_band": {
+          "status": "PERMITTED",
+          "minimum_c": {
+            "value": 8,
+            "inclusive": false
+          },
+          "maximum_c": {
+            "value": 14,
+            "inclusive": true
+          }
+        }
+      },
+      "duration_limits": {
+        "classification": "PROJECT ASSUMPTION — NOT REAL PHARMACEUTICAL GUIDANCE",
+        "maximum_single_event": {
+          "minutes": 60,
+          "inclusive": true,
+          "applies_to": "continuous_out_of_range_episode"
+        },
+        "maximum_cumulative": {
+          "minutes": 180,
+          "inclusive": true,
+          "applies_to": "low_and_high_events_shared"
+        }
+      }
+    }
+  ],
+  "unresolved_semantics": []
+}
