@@ -18,5 +18,24 @@ services:
       timeout: 5s
       retries: 5
 
+  db-test:
+    image: pgvector/pgvector:pg17
+    container_name: coldchain-test-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: coldchain_test
+      POSTGRES_USER: coldchain_test_user
+      POSTGRES_PASSWORD: coldchain_test_password
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_test_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U coldchain_test_user -d coldchain_test"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 volumes:
   postgres_data:
+  postgres_test_data:

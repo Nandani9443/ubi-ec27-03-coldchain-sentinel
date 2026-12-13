@@ -14,7 +14,7 @@ from typing import Any
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import create_engine, func, inspect, select
+from sqlalchemy import func, inspect, select
 from sqlalchemy.orm import Session
 
 from coldchain_sentinel.database.models import (
@@ -23,7 +23,6 @@ from coldchain_sentinel.database.models import (
     Product,
     Shipment,
 )
-from coldchain_sentinel.database.config import get_database_url
 from coldchain_sentinel.generator import generate_dataset, get_profile_config
 from coldchain_sentinel.pipeline import bronze_to_silver
 from coldchain_sentinel.pipeline.bronze_to_silver import (
@@ -241,30 +240,11 @@ def test_checksum_canonicalization_is_stable_for_decimal_time_null_and_text() ->
 
 
 @pytest.fixture
-def isolated_database_session(monkeypatch: pytest.MonkeyPatch):
-    """Use the configured PostgreSQL schema but roll all test writes back."""
-    engine = None
-    connection = None
-    try:
-        engine = create_engine(
-            get_database_url(), connect_args={"connect_timeout": 3}, pool_pre_ping=True
-        )
-        connection = engine.connect()
-        outer_transaction = connection.begin()
-        required = {
-            "products", "shipments", "logger_readings", "data_quality_checks"
-        }
-        if not required.issubset(set(inspect(connection).get_table_names())):
-            outer_transaction.rollback()
-            connection.close()
-            pytest.skip("PostgreSQL schema is not migrated")
-    except Exception:
-        if connection is not None:
-            connection.close()
-        if engine is not None:
-            engine.dispose()
-        pytest.skip("Configured PostgreSQL database is unavailable")
-
+def isolated_database_session(
+    isolated_postgres_connection, monkeypatch: pytest.MonkeyPatch
+):
+    """Use the guarded test PostgreSQL connection with rollback semantics."""
+    connection = isolated_postgres_connection
     @contextmanager
     def test_session_scope():
         with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
@@ -272,12 +252,7 @@ def isolated_database_session(monkeypatch: pytest.MonkeyPatch):
                 yield session
 
     monkeypatch.setattr(bronze_to_silver, "session_scope", test_session_scope)
-    try:
-        yield connection
-    finally:
-        outer_transaction.rollback()
-        connection.close()
-        engine.dispose()
+    yield connection
 
 
 def _count(connection, model) -> int:

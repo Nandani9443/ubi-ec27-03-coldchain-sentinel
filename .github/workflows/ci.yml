@@ -13,23 +13,24 @@ jobs:
       postgres:
         image: pgvector/pgvector:pg17
         env:
-          POSTGRES_DB: coldchain_sentinel
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: coldchain_test
+          POSTGRES_USER: coldchain_test_user
+          POSTGRES_PASSWORD: coldchain_test_password
         ports:
-          - 5432:5432
+          - 5433:5432
         options: >-
-          --health-cmd "pg_isready -U postgres -d coldchain_sentinel"
+          --health-cmd "pg_isready -U coldchain_test_user -d coldchain_test"
           --health-interval 10s
           --health-timeout 5s
           --health-retries 5
 
     env:
-      POSTGRES_DB: coldchain_sentinel
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
+      DATABASE_URL: postgresql+psycopg://coldchain_test_user:coldchain_test_password@localhost:5433/coldchain_test
+      POSTGRES_DB: coldchain_test
+      POSTGRES_USER: coldchain_test_user
+      POSTGRES_PASSWORD: coldchain_test_password
       POSTGRES_HOST: localhost
-      POSTGRES_PORT: "5432"
+      POSTGRES_PORT: "5433"
 
     steps:
       - name: Checkout repository
