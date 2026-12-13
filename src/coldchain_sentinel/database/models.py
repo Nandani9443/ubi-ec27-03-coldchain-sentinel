@@ -138,15 +138,17 @@ class LoggerReading(Base):
 class Excursion(Base):
     __tablename__ = "excursions"
     __table_args__ = (
-        CheckConstraint("end_time >= start_time", name="ck_excursions_end_after_start"),
-        CheckConstraint("duration_minutes >= 0", name="ck_excursions_duration_nonnegative"),
+        CheckConstraint("end_time IS NULL OR end_time >= start_time", name="ck_excursions_end_after_start"),
+        CheckConstraint("duration_minutes IS NULL OR duration_minutes >= 0", name="ck_excursions_duration_nonnegative"),
         CheckConstraint(
             "min_temperature_c <= max_temperature_c",
             name="ck_excursions_temperature_order",
         ),
         CheckConstraint(
-            "excursion_type IN ('HIGH', 'LOW')", name="ck_excursions_type"
+            "excursion_type = 'OUT_OF_RANGE'", name="ck_excursions_type"
         ),
+        CheckConstraint("episode_status IN ('COMPLETE', 'GAP_AFFECTED', 'INCOMPLETE')", name="ck_excursions_episode_status"),
+        CheckConstraint("(episode_status = 'INCOMPLETE' AND end_time IS NULL AND duration_minutes IS NULL) OR (episode_status IN ('COMPLETE', 'GAP_AFFECTED') AND end_time IS NOT NULL AND duration_minutes IS NOT NULL)", name="ck_excursions_episode_values"),
         UniqueConstraint(
             "shipment_id",
             "start_time",
@@ -168,11 +170,12 @@ class Excursion(Base):
         nullable=False,
     )
     start_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    end_time: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
-    duration_minutes: Mapped[Decimal] = mapped_column(Numeric(10, 2), nullable=False)
+    end_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    duration_minutes: Mapped[Decimal | None] = mapped_column(Numeric(10, 2), nullable=True)
     min_temperature_c: Mapped[Decimal] = mapped_column(Numeric(7, 4), nullable=False)
     max_temperature_c: Mapped[Decimal] = mapped_column(Numeric(7, 4), nullable=False)
-    excursion_type: Mapped[str] = mapped_column(String(8), nullable=False)
+    excursion_type: Mapped[str] = mapped_column(String(12), nullable=False)
+    episode_status: Mapped[str] = mapped_column(String(12), nullable=False)
 
     shipment: Mapped[Shipment] = relationship(back_populates="excursions")
 
