@@ -63,6 +63,7 @@ class ShipmentPlan:
     num_readings: int
     scenario: str
     unit: str
+    permitted_directions: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True)

@@ -43,6 +43,26 @@ def assign_scenarios(
     return assignments
 
 
+def scenario_for_directions(
+    scenario: str,
+    permitted_directions: tuple[str, ...],
+) -> str:
+    """Keep the scenario shape while replacing any disallowed direction."""
+    allowed = set(permitted_directions)
+    if not allowed:
+        return "normal"
+    if not allowed <= {"high", "low"}:
+        raise ValueError("permitted_directions may contain only 'high' and 'low'")
+
+    if scenario in {"short_high", "long_high"} and "high" not in allowed:
+        replacement = "low"
+        return scenario.replace("high", replacement) if replacement in allowed else "normal"
+    if scenario in {"short_low", "long_low"} and "low" not in allowed:
+        replacement = "high"
+        return scenario.replace("low", replacement) if replacement in allowed else "normal"
+    return scenario
+
+
 def assign_units(
     num_shipments: int,
     fahrenheit_ratio: float,
@@ -83,8 +103,14 @@ def build_excursion_windows(
     num_readings: int,
     excursion_cfg: ExcursionScenarioConfig,
     rng: random.Random,
+    permitted_directions: tuple[str, ...] = ("high", "low"),
 ) -> list[ExcursionWindow]:
     """Plan non-overlapping excursion windows within a shipment's reading indices."""
+    if not permitted_directions:
+        return []
+    if not set(permitted_directions) <= {"high", "low"}:
+        raise ValueError("permitted_directions may contain only 'high' and 'low'")
+    scenario = scenario_for_directions(scenario, permitted_directions)
     if scenario == "normal":
         return []
 
@@ -175,11 +201,18 @@ def build_excursion_windows(
 
             start = rng.randint(slot_start, slot_end - length)
             if slot_idx == 0:
-                direction = rng.choice(("high", "low"))
+                candidate = rng.choice(("high", "low"))
             else:
                 # Alternate or vary direction across multi-event shipments
                 prev_dir = windows[-1].direction if windows else "high"
-                direction = "low" if (prev_dir == "high" and rng.random() < 0.65) else "high"
+                candidate = (
+                    "low" if (prev_dir == "high" and rng.random() < 0.65) else "high"
+                )
+            direction = (
+                candidate
+                if candidate in permitted_directions
+                else permitted_directions[0]
+            )
             windows.append(ExcursionWindow(start, start + length, direction, peak_delta))
 
         return windows

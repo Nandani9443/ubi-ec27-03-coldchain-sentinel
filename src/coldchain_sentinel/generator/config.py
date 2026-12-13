@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 DATASET_VERSION = "1.0.0"
-GENERATOR_VERSION = "1.0.0"
+GENERATOR_VERSION = "1.1.0"
 
 CSV_FIELDNAMES_PRODUCTS = (
     "product_id",

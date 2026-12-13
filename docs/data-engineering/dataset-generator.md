@@ -49,10 +49,12 @@ Five configurable vaccine products (`product_id` `1`–`5`) represent varied col
   - `normal` (default weight `0.40`): Temperature stays strictly inside `[min_temperature, max_temperature]` with bounded Gaussian variation around the midpoint.
   - `short_high` (`0.15`): A single brief high-temperature excursion window (3–6 readings, 15–30 min).
   - `long_high` (`0.15`): A sustained high-temperature excursion window (16–42 readings in full runs; bounded proportionally for shorter sample shipments).
-  - `short_low` (`0.10`): A single brief low-temperature excursion below `min_temperature`.
-  - `long_low` (`0.10`): A sustained low-temperature excursion below `min_temperature`.
-  - `multiple` (`0.10`): Two to three non-overlapping excursion windows within the same shipment (mixing high and low excursions).
+  - `short_low` (`0.10`): A single brief low-temperature excursion below `min_temperature`, only for products whose G1 rules permit LOW excursions.
+  - `long_low` (`0.10`): A sustained low-temperature excursion below `min_temperature`, only for products whose G1 rules permit LOW excursions.
+  - `multiple` (`0.10`): Two to three non-overlapping excursion windows within the same shipment; each direction is selected from that product's permitted G1 excursion directions.
 - **Smooth excursion curve:** Inside an excursion window, temperatures follow a sine-shaped ramp-up, peak, and ramp-down curve strictly outside the product's Celsius limits (at least `0.85 °C` beyond the breached threshold).
+- **Product-specific directions:** The generator loads `config/product_stability_rules.json`; it does not duplicate those rules. UltraCold-Delta has no LOW band, so LOW-only scenarios are reassigned to the same HIGH short/long shape and its multiple-event windows use HIGH only. Duration limits do not shorten or remove generated excursions.
+- **Physical range:** Normal sample and full datasets remain within Silver's existing `-80 °C` to `60 °C` physical range. The generator does not clip readings or emit deliberate invalid-temperature records; invalid-temperature cases belong in separate, opt-in Silver test fixtures.
 
 ### 3.3 Optional Data-Quality Anomalies
 
@@ -75,6 +77,7 @@ Data-quality anomalies are **disabled by default** (`AnomalyConfig(enabled=False
   - `output_formats` (`["csv", "json"]`)
   - `generation_config`
   - `files` (`filename`, `relative_path`, `format`, `record_count`, `size_bytes`, `sha256`)
+- **Generator version:** Product-aware direction generation is generator version `1.1.0`. The existing checked-in sample files are preserved as generated data from their recorded version; regeneration with changed logic may produce different data. Use a separate `--output-dir` when generating a replacement sample so the existing sample directory is not overwritten.
 
 ---
 
@@ -127,6 +130,13 @@ $env:PYTHONPATH = "src"
 python -m coldchain_sentinel.generator --profile sample --seed 42 --output-dir data/bronze/custom_run
 ```
 
+### Sample Regeneration Without Replacing the Existing Sample
+
+```powershell
+$env:PYTHONPATH = "src"
+python -m coldchain_sentinel.generator --profile sample --seed 42 --output-dir data/bronze/v1.0.0/seed_42/sample-generator-1.1.0
+```
+
 ### Optional Anomaly Injection Example
 
 ```powershell
@@ -138,4 +148,14 @@ python -m coldchain_sentinel.generator --profile sample --seed 42 --enable-anoma
 
 ```powershell
 python -m pytest -v
+```
+
+### Opt-in Full-Profile Validation
+
+The ordinary test run skips the resource-intensive full-profile validation. This check generates the full profile twice into a temporary test directory, compares file hashes, and streams CSV/JSON counts and temperature checks without loading the readings into memory.
+
+```powershell
+$env:COLDCHAIN_RUN_FULL_GENERATOR_VALIDATION = "1"
+python -m pytest tests/test_generator_full.py -q
+Remove-Item Env:\COLDCHAIN_RUN_FULL_GENERATOR_VALIDATION
 ```

@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import random
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -12,12 +13,16 @@ from pathlib import Path
 from coldchain_sentinel.generator import (
     DATASET_VERSION,
     AnomalyConfig,
+    DEFAULT_PRODUCTS,
+    ExcursionScenarioConfig,
+    GENERATOR_VERSION,
     GeneratorConfig,
     default_bronze_output_dir,
     generate_dataset,
     get_profile_config,
 )
 from coldchain_sentinel.generator.cli import main as cli_main
+from coldchain_sentinel.generator.scenarios import build_excursion_windows
 
 
 def _to_celsius(value: float, unit: str) -> float:
@@ -201,6 +206,7 @@ def test_injected_excursions_and_raw_fahrenheit_preservation(tmp_path: Path) -> 
     has_low_excursion = False
     has_multiple_excursions = False
     has_raw_fahrenheit_above_c_limit = False
+    ultracold_low_excursion = False
 
     for s in shipments:
         product = products[s["product_id"]]
@@ -215,12 +221,15 @@ def test_injected_excursions_and_raw_fahrenheit_preservation(tmp_path: Path) -> 
             raw_temp = float(r["temperature"])
             unit = str(r["unit"])
             temp_c = _to_celsius(raw_temp, unit)
+            assert -80.0 <= temp_c <= 60.0
 
             if unit == "F" and min_c >= 0.0 and raw_temp > max_c:
                 has_raw_fahrenheit_above_c_limit = True
 
             is_high = temp_c > max_c
             is_low = temp_c < min_c
+            if s["product_id"] == 4 and is_low:
+                ultracold_low_excursion = True
             shipment_high = shipment_high or is_high
             shipment_low = shipment_low or is_low
             out_flags.append(is_high or is_low)
@@ -240,6 +249,70 @@ def test_injected_excursions_and_raw_fahrenheit_preservation(tmp_path: Path) -> 
     assert has_low_excursion
     assert has_multiple_excursions
     assert has_raw_fahrenheit_above_c_limit
+    assert ultracold_low_excursion is False
+
+
+def test_ultracold_low_only_assignment_becomes_short_high(tmp_path: Path) -> None:
+    """A forbidden LOW scenario retains its short-event shape as HIGH."""
+    config = GeneratorConfig(
+        profile="custom",
+        seed=42,
+        num_shipments=3,
+        min_readings_per_shipment=60,
+        max_readings_per_shipment=60,
+        products=(DEFAULT_PRODUCTS[3],),
+        excursions=ExcursionScenarioConfig(scenario_weights={"short_low": 1.0}),
+        output_dir=tmp_path / "ultracold",
+    )
+
+    result = generate_dataset(config)
+
+    assert result.metadata["counts"]["scenarios"] == {"short_high": 3}
+    readings = _load_json(result.output_dir / "temperature_readings" / "temperature_readings.json")
+    assert isinstance(readings, list)
+    celsius_values = [_to_celsius(float(row["temperature"]), str(row["unit"])) for row in readings]
+    assert all(value >= -80.0 for value in celsius_values)
+    assert any(value > -60.0 for value in celsius_values)
+
+
+def test_multiple_scenario_respects_product_permitted_directions() -> None:
+    windows = build_excursion_windows(
+        "multiple",
+        180,
+        ExcursionScenarioConfig(),
+        random.Random(42),
+        permitted_directions=("high",),
+    )
+
+    assert len(windows) >= 2
+    assert {window.direction for window in windows} == {"high"}
+
+
+def test_multiple_scenario_with_only_low_permitted_uses_low_windows() -> None:
+    windows = build_excursion_windows(
+        "multiple",
+        180,
+        ExcursionScenarioConfig(),
+        random.Random(42),
+        permitted_directions=("low",),
+    )
+
+    assert len(windows) >= 2
+    assert {window.direction for window in windows} == {"low"}
+
+
+def test_multiple_scenario_with_both_directions_permitted_uses_only_them() -> None:
+    permitted_directions = ("high", "low")
+    windows = build_excursion_windows(
+        "multiple",
+        180,
+        ExcursionScenarioConfig(),
+        random.Random(42),
+        permitted_directions=permitted_directions,
+    )
+
+    assert len(windows) >= 2
+    assert {window.direction for window in windows} <= set(permitted_directions)
 
 
 def test_csv_json_consistency_and_metadata_checksums(tmp_path: Path) -> None:
@@ -318,6 +391,10 @@ def test_reproducibility_same_seed_and_different_seeds(tmp_path: Path) -> None:
     res_a = generate_dataset(get_profile_config("sample", seed=42, output_dir=out_a))
     res_b = generate_dataset(get_profile_config("sample", seed=42, output_dir=out_b))
     res_c = generate_dataset(get_profile_config("sample", seed=99, output_dir=out_c))
+
+    assert res_a.metadata["generator_version"] == GENERATOR_VERSION
+    assert res_b.metadata["generator_version"] == GENERATOR_VERSION
+    assert res_c.metadata["generator_version"] == GENERATOR_VERSION
 
     for file_a, file_b in zip(res_a.files, res_b.files):
         assert file_a.relative_path == file_b.relative_path

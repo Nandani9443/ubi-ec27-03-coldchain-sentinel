@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 from collections.abc import Iterator
 from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 
 from coldchain_sentinel.generator.config import GeneratorConfig, ProductConfig
 from coldchain_sentinel.generator.models import (
@@ -19,8 +20,10 @@ from coldchain_sentinel.generator.scenarios import (
     assign_units,
     build_excursion_windows,
     celsius_to_fahrenheit,
+    scenario_for_directions,
     simulate_temperature_celsius,
 )
+from coldchain_sentinel.product_stability import load_product_stability_rules
 
 
 def parse_utc_timestamp(iso_timestamp: str) -> datetime:
@@ -59,6 +62,35 @@ def build_shipment_plans(
 ) -> list[ShipmentPlan]:
     """Deterministically plan all shipments, their products, loggers, and scenarios."""
     base_dt = parse_utc_timestamp(config.base_start_time)
+    stability_rules = load_product_stability_rules()
+    stability_by_id = {rule.product_id: rule for rule in stability_rules.products}
+
+    directions_by_product: dict[int, tuple[str, ...]] = {}
+    for product in config.products:
+        rule = stability_by_id.get(product.product_id)
+        if rule is None:
+            raise ValueError(
+                f"No product stability rules are configured for product_id "
+                f"{product.product_id} ({product.product_name})."
+            )
+        if (
+            rule.product_name != product.product_name
+            or rule.normal_minimum_c.value != Decimal(str(product.min_temperature))
+            or rule.normal_maximum_c.value != Decimal(str(product.max_temperature))
+        ):
+            raise ValueError(
+                f"Generator product {product.product_name!r} does not match its "
+                "product stability rule identity or normal temperature range."
+            )
+        directions_by_product[product.product_id] = tuple(
+            direction
+            for direction, band in (
+                ("high", rule.permitted_high_band),
+                ("low", rule.permitted_low_band),
+            )
+            if band.status == "PERMITTED"
+        )
+
     scenarios = assign_scenarios(
         config.num_shipments,
         config.excursions.scenario_weights,
@@ -87,6 +119,8 @@ def build_shipment_plans(
         shipment_id = f"SHP-{seq:0{id_width}d}"
         logger_id = f"LOG-{seq:0{id_width}d}"
         product = assigned_products[idx]
+        permitted_directions = directions_by_product[product.product_id]
+        scenario = scenario_for_directions(scenarios[idx], permitted_directions)
         lane_cfg = rng.choice(config.lanes)
         carrier = rng.choice(config.carriers)
 
@@ -117,8 +151,9 @@ def build_shipment_plans(
             ShipmentPlan(
                 shipment=shipment,
                 num_readings=num_readings,
-                scenario=scenarios[idx],
+                scenario=scenario,
                 unit=units[idx],
+                permitted_directions=permitted_directions,
             )
         )
 
@@ -141,6 +176,7 @@ def iter_shipment_readings(
         plan.num_readings,
         config.excursions,
         rng,
+        plan.permitted_directions,
     )
     anomalies = config.anomalies
     stats.scenario_counts[plan.scenario] = stats.scenario_counts.get(plan.scenario, 0) + 1
