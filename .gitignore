@@ -34,3 +34,7 @@ data/gold/
 # Coverage reports
 .coverage
 htmlcov/
+coldchain_sample_backup.dump
+# Generated Bronze datasets
+data/bronze/v1.0.0/seed_42/full-generator-1.1.0/
+data/bronze/v1.0.0/seed_42/sample-generator-1.1.0/
