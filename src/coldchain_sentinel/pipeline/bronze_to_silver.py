@@ -5,8 +5,9 @@ from __future__ import annotations
 import csv
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any
@@ -85,6 +86,7 @@ class IngestionReport:
     invalid_records: int
     data_quality_checks_written: int
     check_statuses: dict[str, str]
+    resolved_quality_findings: int = 0
 
     @property
     def has_failures(self) -> bool:
@@ -340,9 +342,13 @@ def _iter_reading_values(
     product_cache: dict[int, Product],
     session: Session,
     checks: dict[str, _Check],
+    *,
+    source_path_override: str | None = None,
+    records=None,
 ):
-    source_path = path.relative_to(dataset_root).as_posix()
-    for record_number, row, structural_error in _records(path, "temperature_readings"):
+    source_path = source_path_override or path.relative_to(dataset_root).as_posix()
+    source_records = records if records is not None else _records(path, "temperature_readings")
+    for record_number, row, structural_error in source_records:
         checks["readings_validation"].records_seen += 1
         if structural_error:
             checks["readings_validation"].fail(record_number, structural_error)
@@ -832,3 +838,267 @@ def ingest_bronze_dataset(
         data_quality_checks_written=len(_CHECK_NAMES) + gap_checks_written,
         check_statuses=statuses,
     )
+
+
+def ingest_uploaded_readings(
+    session: Session,
+    csv_path: Path | str,
+    *,
+    shipment_id: str,
+    source_file_path: str,
+    source_file_sha256: str,
+    supersedes_upload_sha256: str | None = None,
+    batch_size: int = 1000,
+) -> IngestionReport:
+    """Ingest one uploaded logger file using the Silver validation/insertion path.
+
+    The caller supplies a normalized readings CSV and owns the transaction. The
+    uploaded bytes remain a separate immutable Bronze object; this CSV is a
+    temporary canonical representation used only by the existing Silver parser.
+    """
+    if batch_size < 1:
+        raise ValueError("batch_size must be at least 1")
+    path = Path(csv_path).resolve()
+    if not re.fullmatch(r"[0-9a-f]{64}", source_file_sha256):
+        raise ValueError("source_file_sha256 must be a lowercase SHA-256 digest")
+
+    checks = {name: _Check(name) for name in _CHECK_NAMES}
+    shipment = session.get(Shipment, shipment_id)
+    if shipment is None:
+        raise ValueError("shipment does not exist")
+    product = session.get(Product, shipment.product_id)
+    if product is None:
+        raise ValueError("shipment product does not exist")
+    shipment_cache = {shipment_id: shipment}
+    product_cache = {product.product_id: product}
+    inserted = duplicates = conflicts = 0
+    batch: list[tuple[int, dict[str, Any]]] = []
+
+    # An uploaded file is scoped to one shipment. Do not allow a row to route
+    # itself into another shipment through duplicated CSV metadata.
+    def scoped_records():
+        for record_number, row, structural_error in _records(path, "temperature_readings"):
+            if structural_error is None and row.get("shipment_id", "").strip() != shipment_id:
+                structural_error = "record shipment_id does not match the upload shipment"
+            yield record_number, row, structural_error
+
+    # _iter_reading_values uses the established parser, normalization,
+    # product/shipment checks, provenance fields and duplicate classifier.
+    # Reuse the dataset importer's field, timestamp, unit, product and physical
+    # validation, along with its bounded insertion and duplicate classification.
+    for record_number, values in _iter_reading_values(
+        path,
+        path.parent,
+        source_file_sha256,
+        shipment_cache,
+        product_cache,
+        session,
+        checks,
+        source_path_override=source_file_path,
+        records=scoped_records(),
+    ):
+        batch.append((record_number, values))
+        if len(batch) >= batch_size:
+            count, exact, conflicting = _insert_reading_batch(session, batch, checks)
+            inserted += count
+            duplicates += exact
+            conflicts += conflicting
+            batch.clear()
+    if batch:
+        count, exact, conflicting = _insert_reading_batch(session, batch, checks)
+        inserted += count
+        duplicates += exact
+        conflicts += conflicting
+
+    invalid = sum(check.failures for check in checks.values())
+    fingerprint = hashlib.sha256(source_file_sha256.encode("ascii")).hexdigest()
+    statuses = _record_upload_checks(
+        session,
+        shipment_id,
+        checks,
+        fingerprint,
+        source_file_sha256,
+        supersedes_upload_sha256,
+    )
+    resolved_findings = _resolve_upload_quality_findings(
+        session,
+        shipment_id,
+        supersedes_upload_sha256,
+        source_file_sha256,
+        statuses,
+    )
+    _refresh_uploaded_gap_check(
+        session, shipment_id, fingerprint, source_file_sha256
+    )
+    return IngestionReport(
+        products_inserted=0,
+        shipments_inserted=0,
+        readings_inserted=inserted,
+        exact_duplicate_readings=duplicates,
+        conflicting_readings=conflicts,
+        invalid_records=invalid,
+        data_quality_checks_written=len(_CHECK_NAMES) + 1,
+        check_statuses=statuses,
+        resolved_quality_findings=resolved_findings,
+    )
+
+
+def _record_upload_checks(
+    session: Session,
+    shipment_id: str,
+    checks: dict[str, _Check],
+    fingerprint: str,
+    source_checksum: str,
+    supersedes_upload_sha256: str | None = None,
+) -> dict[str, str]:
+    """Persist per-upload Silver validation without multiplying global checks."""
+    statuses: dict[str, str] = {}
+    for name in _CHECK_NAMES:
+        check = checks[name]
+        status = "FAIL" if check.failures else "WARN" if check.warnings else "PASS"
+        statuses[name] = status
+        check_name = f"upload_{name}"
+        details = {
+            "dataset_fingerprint": fingerprint,
+            "source_file_sha256": source_checksum,
+            "records_seen": check.records_seen,
+            "failed_records": check.failures,
+            "warnings": check.warnings,
+            "examples": check.examples,
+        }
+        if supersedes_upload_sha256 is not None:
+            details["supersedes_upload_sha256"] = supersedes_upload_sha256
+        existing = session.scalar(
+            select(DataQualityCheck).where(
+                DataQualityCheck.shipment_id == shipment_id,
+                DataQualityCheck.check_name == check_name,
+                DataQualityCheck.details["dataset_fingerprint"].as_string() == fingerprint,
+            )
+        )
+        if existing is None:
+            session.add(
+                DataQualityCheck(
+                    shipment_id=shipment_id,
+                    check_name=check_name,
+                    check_status=status,
+                    failed_records_count=check.failures,
+                    details=details,
+                )
+            )
+        else:
+            existing.check_status = status
+            existing.failed_records_count = check.failures
+            existing.details = details
+            existing.checked_at = func.now()
+    return statuses
+
+
+def _resolve_upload_quality_findings(
+    session: Session,
+    shipment_id: str,
+    superseded_checksum: str | None,
+    correcting_checksum: str,
+    current_statuses: dict[str, str],
+) -> int:
+    """Annotate explicitly superseded failures without deleting their DQ records.
+
+    A prior failure is resolved only when the caller identifies its exact source
+    checksum and the corresponding validation category passes for this upload.
+    The old status and evidence remain intact as audit history.
+    """
+    if superseded_checksum is None:
+        return 0
+    prior_checks = session.scalars(
+        select(DataQualityCheck).where(
+            DataQualityCheck.shipment_id == shipment_id,
+            DataQualityCheck.check_name.like("upload_%"),
+            DataQualityCheck.details["source_file_sha256"].as_string()
+            == superseded_checksum,
+        )
+    ).all()
+    resolved = 0
+    for prior in prior_checks:
+        category = prior.check_name.removeprefix("upload_")
+        if (
+            prior.check_status == "PASS"
+            or prior.details.get("resolution") is not None
+            or current_statuses.get(category) != "PASS"
+        ):
+            continue
+        details = dict(prior.details)
+        details["resolution"] = {
+            "resolved_by_upload_sha256": correcting_checksum,
+            "resolution_type": "explicit_superseding_upload",
+            "resolved_at": datetime.now(timezone.utc).isoformat(),
+        }
+        prior.details = details
+        resolved += 1
+    return resolved
+
+
+def _refresh_uploaded_gap_check(
+    session: Session,
+    shipment_id: str,
+    fingerprint: str,
+    source_checksum: str,
+) -> None:
+    """Refresh the shipment's existing gap check after accepted upload readings."""
+    rows = session.execute(
+        select(LoggerReading.recorded_at)
+        .where(LoggerReading.shipment_id == shipment_id)
+        .order_by(LoggerReading.recorded_at)
+        .execution_options(stream_results=True, yield_per=1000)
+    )
+    previous: datetime | None = None
+    gap_examples: list[dict[str, str]] = []
+    gap_count = 0
+    records_seen = 0
+    for (recorded_at,) in rows.yield_per(1000):
+        records_seen += 1
+        if previous is not None and recorded_at - previous > timedelta(minutes=15):
+            gap_count += 1
+            if len(gap_examples) < 20:
+                delta = recorded_at - previous
+                microseconds = (delta.days * 86400 + delta.seconds) * 1_000_000 + delta.microseconds
+                gap_examples.append(
+                    {
+                        "from_timestamp": _utc_isoformat(previous),
+                        "to_timestamp": _utc_isoformat(recorded_at),
+                        "gap_minutes": format(Decimal(microseconds) / Decimal(60_000_000), "f"),
+                    }
+                )
+        previous = recorded_at
+
+    existing_checks = session.scalars(
+        select(DataQualityCheck)
+        .where(
+            DataQualityCheck.shipment_id == shipment_id,
+            DataQualityCheck.check_name == "reading_gap_detection",
+        )
+        .order_by(DataQualityCheck.checked_at.desc(), DataQualityCheck.check_id.desc())
+    ).all()
+    details = {
+        "dataset_fingerprint": fingerprint,
+        "source_file_sha256": {"upload": source_checksum},
+        "records_seen": records_seen,
+        "gap_count": gap_count,
+        "examples_truncated": gap_count > len(gap_examples),
+        "gaps": gap_examples,
+    }
+    status = "WARN" if gap_count else "PASS"
+    if existing_checks:
+        check = existing_checks[0]
+        check.check_status = status
+        check.failed_records_count = gap_count
+        check.details = details
+        check.checked_at = func.now()
+    else:
+        session.add(
+            DataQualityCheck(
+                shipment_id=shipment_id,
+                check_name="reading_gap_detection",
+                check_status=status,
+                failed_records_count=gap_count,
+                details=details,
+            )
+        )

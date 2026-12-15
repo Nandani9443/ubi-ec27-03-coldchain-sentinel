@@ -26,7 +26,7 @@ def include_object(
     reflected: bool,
     compare_to: object | None,
 ) -> bool:
-    """Do not autogenerate drops for tables outside this six-table scope."""
+    """Do not autogenerate drops for tables outside managed model metadata."""
     if type_ == "table" and reflected and compare_to is None:
         return False
     return True

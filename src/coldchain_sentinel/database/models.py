@@ -1,4 +1,4 @@
-"""SQLAlchemy 2.0 mappings for the initial six ColdChain Sentinel tables."""
+"""SQLAlchemy 2.0 mappings for ColdChain Sentinel database tables."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -25,6 +26,66 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from coldchain_sentinel.database.base import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint(
+            "role IN ('STANDARD_USER', 'APPROVER')",
+            name="ck_users_role",
+        ),
+        Index("ix_users_email", "email", unique=True),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        Integer, Identity(always=True), primary_key=True
+    )
+    full_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    email: Mapped[str] = mapped_column(String(320), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False)
+    is_active: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default=text("true")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    approvals: Mapped[list[Approval]] = relationship(back_populates="approver")
+    audit_logs: Mapped[list[AuditLog]] = relationship(back_populates="actor")
+
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+    __table_args__ = (
+        CheckConstraint(
+            "expires_at > created_at", name="ck_refresh_tokens_expiry_after_creation"
+        ),
+        CheckConstraint(
+            "revoked_at IS NULL OR revoked_at >= created_at",
+            name="ck_refresh_tokens_revoked_after_creation",
+        ),
+        Index("ix_refresh_tokens_token_hash", "token_hash", unique=True),
+        Index("ix_refresh_tokens_family_id", "family_id"),
+        Index("ix_refresh_tokens_user_id", "user_id"),
+    )
+
+    token_id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    user_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("users.user_id", ondelete="RESTRICT", onupdate="RESTRICT"),
+        nullable=False,
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    family_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Product(Base):
@@ -91,6 +152,7 @@ class Shipment(Base):
     data_quality_checks: Mapped[list[DataQualityCheck]] = relationship(
         back_populates="shipment"
     )
+    dispositions: Mapped[list[Disposition]] = relationship(back_populates="shipment")
 
 
 class LoggerReading(Base):
@@ -257,3 +319,113 @@ class DataQualityCheck(Base):
     )
 
     shipment: Mapped[Shipment | None] = relationship(back_populates="data_quality_checks")
+
+
+class Disposition(Base):
+    __tablename__ = "dispositions"
+    __table_args__ = (
+        CheckConstraint(
+            "recommended_action IN ('RELEASE', 'QUARANTINE', 'REJECT')",
+            name="ck_dispositions_recommended_action",
+        ),
+        CheckConstraint(
+            "status IN ('PENDING', 'APPROVED', 'REJECTED')",
+            name="ck_dispositions_status",
+        ),
+        Index("ix_dispositions_shipment_created_at", "shipment_id", "created_at"),
+        Index("ix_dispositions_status_created_at", "status", "created_at"),
+    )
+
+    disposition_id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    shipment_id: Mapped[str] = mapped_column(
+        String(32),
+        ForeignKey("shipments.shipment_id", ondelete="RESTRICT", onupdate="RESTRICT"),
+        nullable=False,
+    )
+    recommended_action: Mapped[str] = mapped_column(String(12), nullable=False)
+    reasoning: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(10), nullable=False, server_default=text("'PENDING'")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    shipment: Mapped[Shipment] = relationship(back_populates="dispositions")
+    approval: Mapped[Approval | None] = relationship(
+        back_populates="disposition", uselist=False
+    )
+
+
+class Approval(Base):
+    __tablename__ = "approvals"
+    __table_args__ = (
+        CheckConstraint(
+            "decision IN ('APPROVE', 'REJECT')",
+            name="ck_approvals_decision",
+        ),
+        CheckConstraint(
+            "(decision = 'APPROVE' AND final_action IS NOT NULL "
+            "AND final_action IN ('RELEASE', 'QUARANTINE', 'REJECT')) "
+            "OR (decision = 'REJECT' AND final_action IS NULL)",
+            name="ck_approvals_final_action_by_decision",
+        ),
+        UniqueConstraint("disposition_id", name="uq_approvals_disposition_id"),
+        Index("ix_approvals_approver_decided_at", "approver_id", "decided_at"),
+    )
+
+    approval_id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    disposition_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey(
+            "dispositions.disposition_id", ondelete="RESTRICT", onupdate="RESTRICT"
+        ),
+        nullable=False,
+    )
+    approver_id: Mapped[int] = mapped_column(
+        Integer,
+        ForeignKey("users.user_id", ondelete="RESTRICT", onupdate="RESTRICT"),
+        nullable=False,
+    )
+    decision: Mapped[str] = mapped_column(String(8), nullable=False)
+    final_action: Mapped[str | None] = mapped_column(String(12), nullable=True)
+    comments: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    disposition: Mapped[Disposition] = relationship(back_populates="approval")
+    approver: Mapped[User] = relationship(back_populates="approvals")
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_log"
+    __table_args__ = (
+        Index("ix_audit_log_entity_created_at", "entity_type", "entity_id", "created_at"),
+        Index("ix_audit_log_actor_created_at", "user_id", "created_at"),
+        Index("ix_audit_log_action_created_at", "action", "created_at"),
+    )
+
+    audit_id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    user_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("users.user_id", ondelete="RESTRICT", onupdate="RESTRICT"),
+        nullable=True,
+    )
+    action: Mapped[str] = mapped_column(String(100), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    entity_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    details: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+    actor: Mapped[User | None] = relationship(back_populates="audit_logs")

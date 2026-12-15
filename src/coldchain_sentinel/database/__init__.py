@@ -7,8 +7,10 @@ from coldchain_sentinel.database.models import (
     Excursion,
     LoggerReading,
     Product,
+    RefreshToken,
     Shipment,
     ShipmentExcursionSummary,
+    User,
 )
 
 __all__ = [
@@ -18,7 +20,9 @@ __all__ = [
     "Excursion",
     "LoggerReading",
     "Product",
+    "RefreshToken",
     "Shipment",
     "ShipmentExcursionSummary",
+    "User",
     "get_database_url",
 ]

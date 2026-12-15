@@ -36,6 +36,11 @@ def _silver_coverage(checks: list[DataQualityCheck], shipment_id: str, reading_c
         for check in checks
         if check.shipment_id == shipment_id and check.check_name == "reading_gap_detection"
     ]
+    upload_checks = [
+        check
+        for check in checks
+        if check.shipment_id == shipment_id and check.check_name.startswith("upload_")
+    ]
     counts = {name: sum(check.check_name == name for check in global_checks) for name in _REQUIRED_GLOBAL_CHECKS}
     valid_globals = all(
         counts[name] == 1
@@ -52,7 +57,27 @@ def _silver_coverage(checks: list[DataQualityCheck], shipment_id: str, reading_c
         else:
             valid_gap = False
         valid_gap = valid_gap and gap_check.check_status == "PASS"
-    quality_complete = valid_globals and valid_gap
+    def resolved_upload_check(check: DataQualityCheck) -> bool:
+        resolution = check.details.get("resolution")
+        if not isinstance(resolution, dict):
+            return False
+        correcting_checksum = resolution.get("resolved_by_upload_sha256")
+        original_checksum = check.details.get("source_file_sha256")
+        if not isinstance(correcting_checksum, str) or not isinstance(original_checksum, str):
+            return False
+        return any(
+            later.check_name == check.check_name
+            and later.check_status == "PASS"
+            and later.details.get("source_file_sha256") == correcting_checksum
+            and later.details.get("supersedes_upload_sha256") == original_checksum
+            for later in upload_checks
+        )
+
+    valid_uploads = all(
+        check.check_status == "PASS" or resolved_upload_check(check)
+        for check in upload_checks
+    )
+    quality_complete = valid_globals and valid_gap and valid_uploads
     return ShipmentCoverage(
         shipment_id=shipment_id,
         valid_reading_count=reading_count,
@@ -74,11 +99,22 @@ def run_gold(shipment_ids: tuple[str, ...] | None = None) -> GoldRunReport:
         if shipment_ids is not None:
             query = query.where(Shipment.shipment_id.in_(shipment_ids))
         ids = tuple(session.scalars(query))
+    if shipment_ids is not None:
+        missing_ids = set(shipment_ids) - set(ids)
+        if missing_ids:
+            raise ValueError(
+                "Unknown shipment ID(s): " + ", ".join(sorted(missing_ids))
+            )
 
     for shipment_id in ids:
-        with get_session() as session:
+        # Hold the shipment row lock from input reads through Gold replacement.
+        # Logger-reading inserts reference this row, so a concurrent upload for
+        # the same shipment cannot commit between calculation and persistence.
+        with session_scope() as session:
             shipment = session.scalar(
-                select(Shipment).where(Shipment.shipment_id == shipment_id)
+                select(Shipment)
+                .where(Shipment.shipment_id == shipment_id)
+                .with_for_update()
             )
             if shipment is None:
                 raise ValueError(f"Unknown shipment {shipment_id}")
@@ -98,17 +134,21 @@ def run_gold(shipment_ids: tuple[str, ...] | None = None) -> GoldRunReport:
                     )
                 )
             )
-
-        rule = rules.get(product_id)
-        if rule is None:
-            raise ValueError(f"No stability rule configured for product_id {product_id}")
-        detection = detect_shipment_excursions(readings, rule, shipment_id=shipment_id)
-        coverage = _silver_coverage(checks, shipment_id, len(readings))
-        exposure = calculate_exposure(detection, rule, coverage)
-        mkt = calculate_shipment_mkt(readings, coverage)
-        evaluation = evaluate_product_rules(detection, exposure, rule, mkt)
-        peak = max((reading.temperature_celsius for reading in readings), default=None)
-        with session_scope() as session:
+            rule = rules.get(product_id)
+            if rule is None:
+                raise ValueError(
+                    f"No stability rule configured for product_id {product_id}"
+                )
+            detection = detect_shipment_excursions(
+                readings, rule, shipment_id=shipment_id
+            )
+            coverage = _silver_coverage(checks, shipment_id, len(readings))
+            exposure = calculate_exposure(detection, rule, coverage)
+            mkt = calculate_shipment_mkt(readings, coverage)
+            evaluation = evaluate_product_rules(detection, exposure, rule, mkt)
+            peak = max(
+                (reading.temperature_celsius for reading in readings), default=None
+            )
             persist_shipment_gold(
                 session,
                 shipment_id,
