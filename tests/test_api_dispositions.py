@@ -40,7 +40,11 @@ def disposition_client(isolated_postgres_connection, monkeypatch):  # noqa: ANN0
             "migrate the guarded test URL before running disposition API tests."
         )
 
-    session = Session(bind=connection, expire_on_commit=False)
+    session = Session(
+        bind=connection,
+        join_transaction_mode="create_savepoint",
+        expire_on_commit=False,
+    )
     suffix = uuid4().hex[:16]
     product_id = 2_000_000 + int(suffix[:6], 16)
     shipment_id = f"DAPI-{suffix}"

@@ -4,7 +4,6 @@ import csv
 import hashlib
 import json
 import os
-import shutil
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -305,11 +304,28 @@ def _verify_checksum_idempotency(connection, dataset: Path, expected_readings: i
 
 
 def _prefix_full_dataset_ids(dataset: Path) -> None:
-    """Give generated full-profile fixtures isolated shipment/logger keys."""
+    """Give generated full-profile fixtures isolated product/shipment/logger keys."""
+    suffix = uuid4().hex[:8]
+    product_ids: dict[str, str] = {}
+    products_path = dataset / "products" / "products.csv"
+    temporary = products_path.with_suffix(".rewrite")
+    with products_path.open("r", encoding="utf-8", newline="") as source:
+        reader = csv.DictReader(source)
+        with temporary.open("w", encoding="utf-8", newline="") as target:
+            writer = csv.DictWriter(target, fieldnames=reader.fieldnames, lineterminator="\n")
+            writer.writeheader()
+            for index, row in enumerate(reader, start=1):
+                old_id = row["product_id"]
+                row["product_id"] = str(1_500_000_000 + int(suffix, 16) % 400_000_000 + index)
+                product_ids[old_id] = row["product_id"]
+                row["product_name"] = f"TEST-{suffix}-{row['product_name']}"
+                writer.writerow(row)
+    temporary.replace(products_path)
+
     transforms = {
         "shipments/shipments.csv": ("shipment_id", "logger_id"),
         "temperature_readings/temperature_readings.csv": (
-            "shipment_id", "logger_id"
+            "shipment_id", "logger_id", "product_id"
         ),
     }
     for relative_path, fields in transforms.items():
@@ -324,9 +340,45 @@ def _prefix_full_dataset_ids(dataset: Path) -> None:
                 writer.writeheader()
                 for row in reader:
                     for field_name in fields:
-                        row[field_name] = f"FULL-{row[field_name]}"
+                        if field_name == "product_id":
+                            row[field_name] = product_ids[row[field_name]]
+                        else:
+                            row[field_name] = f"FULL-{suffix}-{row[field_name]}"
                     writer.writerow(row)
         temporary.replace(path)
+
+
+def _copy_sample_with_unique_ids(source: Path, destination: Path) -> Path:
+    """Copy the committed sample and remap keys so DB tests coexist with project data."""
+    suffix = uuid4().hex[:8]
+    product_ids: dict[str, str] = {}
+    for directory in ("products", "shipments", "temperature_readings"):
+        (destination / directory).mkdir(parents=True)
+        for input_path in (source / directory).glob("*.csv"):
+            output_path = destination / directory / input_path.name
+            with input_path.open("r", encoding="utf-8", newline="") as input_file:
+                reader = csv.DictReader(input_file)
+                with output_path.open("w", encoding="utf-8", newline="") as output_file:
+                    writer = csv.DictWriter(
+                        output_file, fieldnames=reader.fieldnames, lineterminator="\n"
+                    )
+                    writer.writeheader()
+                    for row in reader:
+                        if directory == "products":
+                            old_id = row["product_id"]
+                            new_id = str(
+                                1_500_000_000 + int(suffix, 16) % 400_000_000
+                                + len(product_ids) + 1
+                            )
+                            product_ids[old_id] = new_id
+                            row["product_id"] = new_id
+                            row["product_name"] = f"TEST-{suffix}-{row['product_name']}"
+                        else:
+                            row["shipment_id"] = f"T{suffix}-{row['shipment_id']}"
+                            row["logger_id"] = f"T{suffix}-{row['logger_id']}"
+                            row["product_id"] = product_ids[row["product_id"]]
+                        writer.writerow(row)
+    return destination
 
 
 def _write_gap_fixture_dataset(dataset: Path) -> tuple[list[str], int]:
@@ -544,26 +596,30 @@ def _write_mixed_quality_dataset(dataset: Path) -> tuple[str, str]:
     return dataset, shipment_id
 
 
-def test_sample_import_rerun_and_provenance(isolated_database_session) -> None:
+def test_sample_import_rerun_and_provenance(isolated_database_session, tmp_path: Path) -> None:
     connection = isolated_database_session
-    first = ingest_bronze_dataset(_SAMPLE, batch_size=127)
+    dataset = _copy_sample_with_unique_ids(_SAMPLE, tmp_path / "isolated-sample")
+    first = ingest_bronze_dataset(dataset, batch_size=127)
 
     assert first.data_quality_checks_written >= 5
     assert not first.has_failures
+    assert first.products_inserted == 5
+    assert first.shipments_inserted == 10
+    assert first.readings_inserted == 1467
 
-    with (_SAMPLE / "products" / "products.csv").open(
+    with (dataset / "products" / "products.csv").open(
         "r", encoding="utf-8", newline=""
     ) as handle:
         product_ids = [int(row["product_id"]) for row in csv.DictReader(handle)]
-    with (_SAMPLE / "shipments" / "shipments.csv").open(
+    with (dataset / "shipments" / "shipments.csv").open(
         "r", encoding="utf-8", newline=""
     ) as handle:
         shipment_ids = [row["shipment_id"] for row in csv.DictReader(handle)]
     assert _count_where(connection, Product, Product.product_id.in_(product_ids)) == 5
     assert _count_where(connection, Shipment, Shipment.shipment_id.in_(shipment_ids)) == 10
 
-    source_path = _SAMPLE / "temperature_readings" / "temperature_readings.csv"
-    _, sample_checksums = _dataset_fingerprint(_SAMPLE)
+    source_path = dataset / "temperature_readings" / "temperature_readings.csv"
+    _, sample_checksums = _dataset_fingerprint(dataset)
     source_checksum = sample_checksums["temperature_readings"]
     assert _count_where(
         connection, LoggerReading, LoggerReading.source_file_sha256 == source_checksum
@@ -602,7 +658,7 @@ def test_sample_import_rerun_and_provenance(isolated_database_session) -> None:
     assert Decimal(source_row["temperature"]) == celsius.source_temperature
     assert source_row["unit"] == "F"
 
-    _verify_checksum_idempotency(connection, _SAMPLE, expected_readings=1467)
+    _verify_checksum_idempotency(connection, dataset, expected_readings=1467)
 
 
 def test_gap_checks_are_ordered_persisted_and_idempotent(
@@ -849,13 +905,7 @@ def test_full_profile_checksum_idempotency(
 def test_exact_duplicate_is_skipped_and_conflicting_duplicate_is_reported(
     isolated_database_session, tmp_path: Path
 ) -> None:
-    dataset = tmp_path / "dataset"
-    for directory in ("products", "shipments", "temperature_readings"):
-        (dataset / directory).mkdir(parents=True)
-        source = _SAMPLE / directory / f"{directory}.csv"
-        if directory == "temperature_readings":
-            source = _SAMPLE / directory / "temperature_readings.csv"
-        shutil.copyfile(source, dataset / directory / source.name)
+    dataset = _copy_sample_with_unique_ids(_SAMPLE, tmp_path / "dataset")
 
     readings_path = dataset / "temperature_readings" / "temperature_readings.csv"
     with readings_path.open("r", encoding="utf-8", newline="") as handle:
@@ -890,11 +940,7 @@ def test_exact_duplicate_is_skipped_and_conflicting_duplicate_is_reported(
 def test_physical_range_and_unknown_shipment_are_persisted_as_quality_failures(
     isolated_database_session, tmp_path: Path
 ) -> None:
-    dataset = tmp_path / "dataset"
-    for directory in ("products", "shipments", "temperature_readings"):
-        (dataset / directory).mkdir(parents=True)
-        source = _SAMPLE / directory / f"{directory}.csv"
-        shutil.copyfile(source, dataset / directory / source.name)
+    dataset = _copy_sample_with_unique_ids(_SAMPLE, tmp_path / "dataset")
 
     readings_path = dataset / "temperature_readings" / "temperature_readings.csv"
     with readings_path.open("r", encoding="utf-8", newline="") as handle:

@@ -46,7 +46,11 @@ def upload_client(isolated_postgres_connection, monkeypatch):  # noqa: ANN001
     scratch_root = Path(tempfile.mkdtemp(prefix=".test-uploads-", dir=Path.cwd()))
     monkeypatch.setattr(upload_service, "BRONZE_UPLOAD_ROOT", scratch_root / "bronze-uploads")
 
-    session = Session(bind=isolated_postgres_connection, expire_on_commit=False)
+    session = Session(
+        bind=isolated_postgres_connection,
+        join_transaction_mode="create_savepoint",
+        expire_on_commit=False,
+    )
     product_id = 1
     shipment_id = f"UPL-{uuid4().hex[:20]}"
     product = session.get(Product, product_id)

@@ -37,7 +37,10 @@ def auth_client(isolated_postgres_connection, monkeypatch):  # noqa: ANN001
     monkeypatch.setenv("JWT_SECRET_KEY", _JWT_SECRET)
     monkeypatch.setenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES", "30")
     monkeypatch.setenv("JWT_REFRESH_TOKEN_EXPIRE_DAYS", "7")
-    session = Session(bind=isolated_postgres_connection)
+    session = Session(
+        bind=isolated_postgres_connection,
+        join_transaction_mode="create_savepoint",
+    )
 
     def override_session() -> Iterator[Session]:
         yield session
@@ -143,7 +146,11 @@ def test_login_returns_access_token_and_current_user(auth_client) -> None:
     assert token_body["token_type"] == "bearer"
     assert token_body["expires_in"] == 1800
     assert token_body["refresh_token_expires_in"] == 7 * 86400
-    refresh_rows = session.scalars(select(RefreshToken)).all()
+    user = session.scalar(select(User).where(User.email == "standard@example.com"))
+    assert user is not None
+    refresh_rows = session.scalars(
+        select(RefreshToken).where(RefreshToken.user_id == user.user_id)
+    ).all()
     assert len(refresh_rows) == 1
     assert refresh_rows[0].token_hash == hash_refresh_token(token_body["refresh_token"])
     assert refresh_rows[0].token_hash != token_body["refresh_token"]
@@ -289,7 +296,13 @@ def test_refresh_rotates_token_and_invalidates_previous(auth_client) -> None:
     assert next_tokens["access_token"] != login_tokens["access_token"]
     assert next_tokens["refresh_token_expires_in"] == 7 * 86400
     session.expire_all()
-    records = session.scalars(select(RefreshToken).order_by(RefreshToken.token_id)).all()
+    user = session.scalar(select(User).where(User.email == "standard@example.com"))
+    assert user is not None
+    records = session.scalars(
+        select(RefreshToken)
+        .where(RefreshToken.user_id == user.user_id)
+        .order_by(RefreshToken.token_id)
+    ).all()
     assert len(records) == 2
     assert records[0].revoked_at is not None
     assert records[1].revoked_at is None
@@ -312,8 +325,12 @@ def test_reuse_of_rotated_token_revokes_its_entire_family(auth_client) -> None:
 
     assert reused.status_code == 401
     session.expire_all()
+    user = session.scalar(select(User).where(User.email == "standard@example.com"))
+    assert user is not None
     family_rows = session.scalars(
-        select(RefreshToken).order_by(RefreshToken.token_id)
+        select(RefreshToken)
+        .where(RefreshToken.user_id == user.user_id)
+        .order_by(RefreshToken.token_id)
     ).all()
     assert len(family_rows) == 2
     assert all(row.revoked_at is not None for row in family_rows)
@@ -369,7 +386,11 @@ def test_logout_revokes_token_and_prevents_refresh(auth_client) -> None:
     assert logout_response.status_code == 204
     assert refresh_response.status_code == 401
     session.expire_all()
-    record = session.scalar(select(RefreshToken))
+    record = session.scalar(
+        select(RefreshToken).where(
+            RefreshToken.token_hash == hash_refresh_token(tokens["refresh_token"])
+        )
+    )
     assert record is not None and record.revoked_at is not None
 
 
@@ -388,7 +409,11 @@ def test_inactive_user_cannot_refresh_and_family_is_revoked(auth_client) -> None
 
     assert response.status_code == 401
     session.expire_all()
-    record = session.scalar(select(RefreshToken))
+    record = session.scalar(
+        select(RefreshToken).where(
+            RefreshToken.token_hash == hash_refresh_token(tokens["refresh_token"])
+        )
+    )
     assert record is not None and record.revoked_at is not None
 
 
