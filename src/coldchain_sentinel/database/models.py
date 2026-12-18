@@ -24,6 +24,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
+from pgvector.sqlalchemy import Vector
 
 from coldchain_sentinel.database.base import Base
 
@@ -429,3 +430,42 @@ class AuditLog(Base):
     )
 
     actor: Mapped[User | None] = relationship(back_populates="audit_logs")
+
+
+class DocumentChunk(Base):
+    """A versioned source document chunk and its 768-dimensional embedding."""
+
+    __tablename__ = "document_chunks"
+    __table_args__ = (
+        CheckConstraint("chunk_index >= 0", name="ck_document_chunks_index_nonnegative"),
+        CheckConstraint(
+            "content_checksum ~ '^[0-9a-f]{64}$'",
+            name="ck_document_chunks_checksum_sha256",
+        ),
+        UniqueConstraint(
+            "source_path",
+            "content_checksum",
+            "chunk_index",
+            name="uq_document_chunks_source_version_index",
+        ),
+        Index(
+            "ix_document_chunks_embedding_hnsw",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_ops={"embedding": "vector_cosine_ops"},
+        ),
+    )
+
+    chunk_id: Mapped[int] = mapped_column(
+        BigInteger, Identity(always=True), primary_key=True
+    )
+    source_path: Mapped[str] = mapped_column(Text, nullable=False)
+    source_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_checksum: Mapped[str] = mapped_column(String(64), nullable=False)
+    chunk_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    section_title: Mapped[str | None] = mapped_column(Text, nullable=True)
+    chunk_text: Mapped[str] = mapped_column(Text, nullable=False)
+    embedding: Mapped[list[float]] = mapped_column(Vector(768), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
