@@ -22,6 +22,49 @@ class ShipmentResponse(BaseModel):
     delivery_time: datetime | None
 
 
+class ShipmentPageResponse(BaseModel):
+    """Paginated shipment results with the total matching database count."""
+
+    items: list[ShipmentResponse]
+    skip: int
+    limit: int
+    total: int
+
+
+class ShipmentReadingResponse(BaseModel):
+    """Persisted normalized reading exposed for shipment timeline display."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    reading_id: int
+    shipment_id: str
+    recorded_at: datetime
+    temperature_celsius: Decimal
+
+
+class ShipmentReadingPageResponse(BaseModel):
+    items: list[ShipmentReadingResponse]
+    skip: int
+    limit: int
+    total: int
+
+
+class ProductStatusCount(BaseModel):
+    product_id: int
+    product_name: str
+    total: int
+    pass_count: int
+    fail_count: int
+    not_evaluated_count: int
+
+
+class DashboardSummaryResponse(BaseModel):
+    total_shipments: int
+    status_counts: dict[str, int]
+    shipments_with_excursions: int
+    by_product: list[ProductStatusCount]
+
+
 class ProductResponse(BaseModel):
     """Product information returned with a shipment detail response."""
 
@@ -32,6 +75,14 @@ class ProductResponse(BaseModel):
     min_temperature_c: Decimal
     max_temperature_c: Decimal
     description: str
+
+
+class ShipmentFilterOptionsResponse(BaseModel):
+    """Distinct server-backed values offered by shipment filters."""
+
+    lanes: list[str]
+    carriers: list[str]
+    products: list[ProductResponse]
 
 
 class ShipmentDetailResponse(ShipmentResponse):

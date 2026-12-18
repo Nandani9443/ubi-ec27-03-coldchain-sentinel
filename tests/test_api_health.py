@@ -30,6 +30,26 @@ def test_health_reports_api_process_status() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_cors_allows_frontend_preflight_request() -> None:
+    with TestClient(app) as client:
+        response = client.options(
+            "/auth/login",
+            headers={
+                "Origin": "http://localhost:5173",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "authorization,content-type",
+            },
+        )
+
+    assert response.status_code == 200
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"
+    assert response.headers["access-control-allow-credentials"] == "true"
+    assert "POST" in response.headers["access-control-allow-methods"]
+    allowed_headers = response.headers["access-control-allow-headers"].lower()
+    assert "authorization" in allowed_headers
+    assert "content-type" in allowed_headers
+
+
 def test_database_health_uses_session_dependency_without_connecting() -> None:
     def override_session() -> Iterator[_Session]:
         yield _Session()
