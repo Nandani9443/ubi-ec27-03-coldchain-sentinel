@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -107,6 +108,13 @@ class ExcursionResponse(BaseModel):
     episode_status: str
 
 
+class EvaluationReasonResponse(BaseModel):
+    """One persisted G5 reason for a shipment-level result."""
+
+    code: str
+    explanation: str
+
+
 class ShipmentSummaryResponse(BaseModel):
     """Persisted Gold metrics and product-rule status for one shipment."""
 
@@ -119,6 +127,8 @@ class ShipmentSummaryResponse(BaseModel):
     total_time_out_of_range_minutes: Decimal
     peak_temperature_c: Decimal | None
     mkt_celsius: Decimal | None
+    mkt_scope: Literal["COMPLETE_SHIPMENT", "OBSERVED_ONLY", "NOT_EVALUATED"] | None
+    evaluation_reasons: list[EvaluationReasonResponse] | None
     product_rule_status: str
     processed_at: datetime
 

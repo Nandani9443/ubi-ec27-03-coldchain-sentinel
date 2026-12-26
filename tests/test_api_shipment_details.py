@@ -65,6 +65,13 @@ def _summary() -> ShipmentExcursionSummary:
         total_time_out_of_range_minutes=Decimal("20.00"),
         peak_temperature_c=Decimal("9.0000"),
         mkt_celsius=Decimal("5.2500"),
+        mkt_scope="COMPLETE_SHIPMENT",
+        evaluation_reasons=[
+            {
+                "code": "EVENT_OUTSIDE_PERMITTED_BAND",
+                "explanation": "Observed temperature range is outside the configured band.",
+            }
+        ],
         product_rule_status="PASS",
         processed_at=datetime(2026, 1, 2, tzinfo=UTC),
     )
@@ -180,9 +187,33 @@ def test_get_shipment_summary_returns_persisted_metrics() -> None:
         "total_time_out_of_range_minutes": "20.00",
         "peak_temperature_c": "9.0000",
         "mkt_celsius": "5.2500",
+        "mkt_scope": "COMPLETE_SHIPMENT",
+        "evaluation_reasons": [
+            {
+                "code": "EVENT_OUTSIDE_PERMITTED_BAND",
+                "explanation": "Observed temperature range is outside the configured band.",
+            }
+        ],
         "product_rule_status": "PASS",
         "processed_at": "2026-01-02T00:00:00Z",
     }
+
+
+def test_get_shipment_summary_serializes_missing_historical_evidence_as_null() -> None:
+    summary = _summary()
+    summary.mkt_scope = None
+    summary.evaluation_reasons = None
+    response = _request(
+        "/shipments/SHP-00001/summary",
+        shipment=_shipment(),
+        summary=summary,
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mkt_celsius"] == "5.2500"
+    assert body["mkt_scope"] is None
+    assert body["evaluation_reasons"] is None
 
 
 @pytest.mark.parametrize(

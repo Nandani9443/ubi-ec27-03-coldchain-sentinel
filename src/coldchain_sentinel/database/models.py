@@ -257,6 +257,17 @@ class ShipmentExcursionSummary(Base):
             "product_rule_status IN ('PASS', 'FAIL', 'NOT_EVALUATED')",
             name="ck_summary_product_rule_status",
         ),
+        CheckConstraint(
+            "mkt_scope IS NULL OR mkt_scope IN "
+            "('COMPLETE_SHIPMENT', 'OBSERVED_ONLY', 'NOT_EVALUATED')",
+            name="ck_summary_mkt_scope",
+        ),
+        CheckConstraint(
+            "mkt_scope IS NULL OR "
+            "(mkt_scope = 'NOT_EVALUATED' AND mkt_celsius IS NULL) OR "
+            "(mkt_scope IN ('COMPLETE_SHIPMENT', 'OBSERVED_ONLY') AND mkt_celsius IS NOT NULL)",
+            name="ck_summary_mkt_value_matches_scope",
+        ),
         Index("ix_summary_product_rule_status", "product_rule_status"),
     )
 
@@ -277,6 +288,10 @@ class ShipmentExcursionSummary(Base):
     )
     peak_temperature_c: Mapped[Decimal | None] = mapped_column(Numeric(7, 4), nullable=True)
     mkt_celsius: Mapped[Decimal | None] = mapped_column(Numeric(7, 4), nullable=True)
+    mkt_scope: Mapped[str | None] = mapped_column(String(17), nullable=True)
+    evaluation_reasons: Mapped[list[dict[str, str]] | None] = mapped_column(
+        JSONB, nullable=True
+    )
     product_rule_status: Mapped[str] = mapped_column(String(13), nullable=False)
     processed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

@@ -9,7 +9,11 @@ from sqlalchemy.orm import Session
 
 from coldchain_sentinel.database.models import Excursion, ShipmentExcursionSummary
 from coldchain_sentinel.pipeline.exposure_calculation import ExposureCalculationResult
-from coldchain_sentinel.pipeline.mkt_calculation import MKTCalculationResult
+from coldchain_sentinel.pipeline.mkt_calculation import (
+    MKTCalculationResult,
+    MKTCalculationStatus,
+    MKTResultScope,
+)
 from coldchain_sentinel.pipeline.product_rule_evaluation import ProductRuleEvaluationResult
 from coldchain_sentinel.pipeline.excursion_detection import ExcursionDetectionResult
 
@@ -30,6 +34,13 @@ def persist_shipment_gold(
         raise ValueError("Gold results do not match shipment_id")
     if total_readings != detection.reading_count or mkt.reading_count != total_readings:
         raise ValueError("Gold reading counts do not match detection and MKT results")
+    if mkt.scope is MKTResultScope.NOT_EVALUATED:
+        if mkt.status is not MKTCalculationStatus.NOT_EVALUATED or mkt.mkt_celsius is not None:
+            raise ValueError("NOT_EVALUATED MKT scope requires a null, unevaluated result")
+    elif mkt.status is not MKTCalculationStatus.CALCULATED or mkt.mkt_celsius is None:
+        raise ValueError("calculated MKT scope requires a calculated numeric result")
+    if mkt.coverage_complete != (mkt.scope is MKTResultScope.COMPLETE_SHIPMENT):
+        raise ValueError("MKT scope does not match its coverage completeness")
 
     event_by_id = {event.event_id: event for event in detection.directional_events}
     detected_ids = [episode.episode_id for episode in detection.episodes]
@@ -89,6 +100,11 @@ def persist_shipment_gold(
             total_time_out_of_range_minutes=known_duration,
             peak_temperature_c=peak_temperature_c,
             mkt_celsius=mkt.mkt_celsius,
+            mkt_scope=mkt.scope.value,
+            evaluation_reasons=[
+                {"code": reason.code, "explanation": reason.explanation}
+                for reason in evaluation.reasons
+            ],
             product_rule_status=evaluation.status.value,
         )
     )

@@ -20,22 +20,29 @@ Temperatures are normalized Celsius values. Normal temperature is inclusive at b
 
 | Rule | Fictional project limit |
 |---|---:|
-| Maximum duration of any single permitted high event | 15 minutes, inclusive |
+| Maximum continuous out-of-range episode duration | 15 minutes, inclusive |
 | Maximum cumulative duration of permitted high events | 30 minutes, inclusive |
 | Above -55°C | Product-rule `FAIL` when the reading is valid and the evidence is sufficient |
 | A low excursion below -80°C | No permitted band; if rejected by Silver physical validation, require `REVIEW` / `NOT_EVALUATED` because the evidence is incomplete |
 
-## Rule outcomes
+## Implemented evaluation and episode semantics
 
-**PROJECT ASSUMPTION — NOT REAL PHARMACEUTICAL GUIDANCE**
+**PROJECT ASSUMPTION ? NOT REAL PHARMACEUTICAL GUIDANCE**
 
-- **PASS:** Silver data is sufficient to evaluate the shipment; every valid high-excursion reading lies in `(-60°C, -55°C]`; every event duration is at most 15 minutes; and total high-event duration is at most 30 minutes. A complete shipment with no excursions can pass; an excursion within these allowances does not automatically fail.
-- **FAIL:** Reliable, valid evidence shows a high reading above -55°C, a single high event longer than 15 minutes, or cumulative high-event duration longer than 30 minutes. A valid reading below the product's normal minimum would also fail because no low-excursion allowance is defined, though the current Silver physical-range constraint prevents readings below -80°C from being accepted as valid Silver data.
-- **REVIEW:** Required readings are missing or invalid, including a physically rejected value that may represent a low excursion, or a gap makes event duration or boundaries unreliable. The Gold product-rule status for this case is `NOT_EVALUATED` under the current data model.
-- **QUARANTINE:** Keep the shipment on QA hold while a `FAIL` or `REVIEW` case is assessed. This is a disposition recommendation/hold, not a product-rule status or an automatic final disposition.
+Gold evaluates validated Silver Celsius readings using this product's configured bands and limits. Each continuous out-of-range episode is evaluated once against the maximum single-event limit (15 minutes, inclusive). A direct HIGH-to-LOW or LOW-to-HIGH transition remains in the same continuous episode and does not reset this timer. Separate directional events remain available for band checks.
 
-Durations are compared using the event durations supplied by Gold. The exact event boundary, gap, and duration calculation remains a pipeline design decision; this summary does not define it. An invalid or absent low reading cannot be converted into a valid product-rule failure without sufficient evidence.
+The cumulative policy for this product is **HIGH events only**, with a configured inclusive maximum of 30 minutes. A shared policy counts each continuous episode once; it does not sum its directional segments as separate episode durations. The cumulative limit totals observed exposure across multiple distinct episodes under the configured scope. For HIGH-only policy, only qualifying HIGH exposure contributes. For this HIGH-only product, current G3 raises an unsupported-attribution error when one continuous episode contains both HIGH and LOW events; shipment Gold processing therefore cannot persist a new evaluation for that input.
 
-## QA evidence and approval
+A normal reading closes an episode at that first normal reading's timestamp. A gap strictly greater than 15 minutes closes a confirmed episode at its last observed out-of-range timestamp and marks it `GAP_AFFECTED`; Gold does not assume exposure through the gap. An episode still out of range at the end of available readings is `INCOMPLETE` and has no fabricated end timestamp or duration. Silver owns physical-range validation (-80 ?C to 60 ?C) and persists shipment gap/data-quality findings; Gold consumes that evidence and does not repair missing readings.
 
-QA review should include the shipment's normalized Celsius timeline, source-file provenance, data-quality results and gap context, excursion temperatures and Gold-calculated durations, any rejected readings, this product summary, and applicable SOP citations. The disposition agent may explain evidence and draft a recommendation. Only an authorized QA approver may approve or override a disposition through the backend; the decision and any override reason must be auditable. A Gold `PASS` does not itself release a shipment.
+## Product-rule outcomes
+
+- **PASS:** Silver coverage and required evidence are complete, and all applicable directional band, continuous episode, and cumulative checks pass.
+- **FAIL:** Available evidence establishes a prohibited direction or a temperature/duration limit violation. An excursion inside its permitted band and limits is not automatically a failure.
+- **NOT_EVALUATED:** Required evidence is missing or invalid, coverage is incomplete, or an episode/gap prevents a reliable compliance conclusion. `GAP_AFFECTED` and `INCOMPLETE` evidence cannot silently become PASS.
+
+G4 MKT is supporting information only. Its scope is `COMPLETE_SHIPMENT`, `OBSERVED_ONLY`, or `NOT_EVALUATED`; observed-only MKT is not presented as complete-shipment MKT and MKT does not independently determine product-rule status.
+
+## Recommendation and human approval
+
+The provisional project mapping is `PASS -> RELEASE`, `FAIL -> QUARANTINE`, and `NOT_EVALUATED -> QUARANTINE`. This mapping is a project assumption, not validated pharmaceutical SOP guidance. The Agent may create a cited pending recommendation but cannot finalize a disposition. No Agent `REJECT` trigger is documented. Only an authorized QA approver may approve or reject/finalize through the backend, with the decision recorded for audit.

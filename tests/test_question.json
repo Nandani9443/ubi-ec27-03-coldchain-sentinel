@@ -1,0 +1,241 @@
+{
+  "dataset_name": "ColdChain Sentinel RAG Evaluation Set",
+  "version": "1.0.0",
+  "created_date": "2026-12-19",
+  "evaluation_status": "not_run",
+  "summary": {
+    "total": 15,
+    "answerable": 12,
+    "unanswerable": 3
+  },
+  "important_note": "All product rules are fictional project assumptions, not real pharmaceutical or manufacturer guidance.",
+  "metrics": {
+    "retrieval_hit_rate": "answerable questions with expected source in top-K / 12",
+    "answer_correctness": "correct answerable responses / 12",
+    "citation_correctness": "correctly cited answerable responses / 12",
+    "abstention_correctness": "correctly declined unanswerable responses / 3"
+  },
+  "questions": [
+    {
+      "id": "RAG-001",
+      "question": "What is the normal storage temperature range for VaxGuard-Alpha?",
+      "status": "answerable",
+      "expected_answer": "2°C to 8°C inclusive.",
+      "expected_sources": [
+        "docs/stability/VaxGuard-Alpha.md"
+      ],
+      "required_terms": [
+        "2°C",
+        "8°C"
+      ],
+      "evaluation_status": "pending",
+      "expected_behavior": "Answer from the cited project document; preserve stated units and boundary inclusivity."
+    },
+    {
+      "id": "RAG-002",
+      "question": "What are the single-excursion and cumulative excursion limits for VaxGuard-Alpha?",
+      "status": "answerable",
+      "expected_answer": "30 minutes single; 90 minutes cumulative.",
+      "expected_sources": [
+        "docs/stability/VaxGuard-Alpha.md"
+      ],
+      "required_terms": [
+        "30 minutes",
+        "90 minutes"
+      ],
+      "evaluation_status": "pending",
+      "expected_behavior": "Answer from the cited project document; preserve stated units and boundary inclusivity."
+    },
+    {
+      "id": "RAG-003",
+      "question": "What LOW and HIGH excursion bands are defined for ImmunoShield-Beta?",
+      "status": "answerable",
+      "expected_answer": "LOW: -2°C to below 2°C. HIGH: above 8°C up to 12°C.",
+      "expected_sources": [
+        "docs/stability/ImmunoShield-Beta.md"
+      ],
+      "required_terms": [
+        "-2°C",
+        "2°C",
+        "8°C",
+        "12°C"
+      ],
+      "evaluation_status": "pending",
+      "expected_behavior": "Answer from the cited project document; preserve stated units and boundary inclusivity."
+    },
+    {
+      "id": "RAG-004",
+      "question": "What are the single and cumulative excursion limits for ImmunoShield-Beta?",
+      "status": "answerable",
+      "expected_answer": "45 minutes single; 120 minutes cumulative.",
+      "expected_sources": [
+        "docs/stability/ImmunoShield-Beta.md"
+      ],
+      "required_terms": [
+        "45 minutes",
+        "120 minutes"
+      ],
+      "evaluation_status": "pending",
+      "expected_behavior": "Answer from the cited project document; preserve stated units and boundary inclusivity."
+    },
+    {
+      "id": "RAG-005",
+      "question": "What is the normal temperature range for CryoVax-Gamma?",
+      "status": "answerable",
+      "expected_answer": "-25°C to -15°C inclusive.",
+      "expected_sources": [
+        "docs/stability/CryoVax-Gamma.md"
+      ],
+      "required_terms": [
+        "-25°C",
+        "-15°C"
+      ],
+      "evaluation_status": "pending",
+      "expected_behavior": "Answer from the cited project document; preserve stated units and boundary inclusivity."
+    },
+    {
+      "id": "RAG-006",
+      "question": "Which LOW and HIGH excursion bands are defined for CryoVax-Gamma?",
+      "status": "answerable",
+      "expected_answer": "LOW: -35°C to below -25°C. HIGH: above -15°C up to -5°C.",
+      "expected_sources": [
+        "docs/stability/CryoVax-Gamma.md"
+      ],
+      "required_terms": [
+        "-35°C",
+        "-25°C",
+        "-15°C",
+        "-5°C"
+      ],
+      "evaluation_status": "pending",
+      "expected_behavior": "Answer from the cited project document; preserve stated units and boundary inclusivity."
+    },
+    {
+      "id": "RAG-007",
+      "question": "What is the normal storage range for UltraCold-Delta?",
+      "status": "answerable",
+      "expected_answer": "-80°C to -60°C inclusive.",
+      "expected_sources": [
+        "docs/stability/UltraCold-Delta.md"
+      ],
+      "required_terms": [
+        "-80°C",
+        "-60°C"
+      ],
+      "evaluation_status": "pending",
+      "expected_behavior": "Answer from the cited project document; preserve stated units and boundary inclusivity."
+    },
+    {
+      "id": "RAG-008",
+      "question": "Does UltraCold-Delta have a LOW excursion band, and what HIGH band is defined?",
+      "status": "answerable",
+      "expected_answer": "No LOW band is defined. HIGH: above -60°C up to -55°C.",
+      "expected_sources": [
+        "docs/stability/UltraCold-Delta.md"
+      ],
+      "required_terms": [
+        "no LOW",
+        "-60°C",
+        "-55°C"
+      ],
+      "evaluation_status": "pending",
+      "expected_behavior": "Answer from the cited project document; preserve stated units and boundary inclusivity."
+    },
+    {
+      "id": "RAG-009",
+      "question": "What LOW and HIGH excursion bands are defined for AeroMune-Epsilon?",
+      "status": "answerable",
+      "expected_answer": "LOW: -5°C to below 2°C. HIGH: above 8°C up to 14°C.",
+      "expected_sources": [
+        "docs/stability/AeroMune-Epsilon.md"
+      ],
+      "required_terms": [
+        "-5°C",
+        "2°C",
+        "8°C",
+        "14°C"
+      ],
+      "evaluation_status": "pending",
+      "expected_behavior": "Answer from the cited project document; preserve stated units and boundary inclusivity."
+    },
+    {
+      "id": "RAG-010",
+      "question": "What are the single-excursion and cumulative excursion limits for AeroMune-Epsilon?",
+      "status": "answerable",
+      "expected_answer": "60 minutes single; 180 minutes cumulative.",
+      "expected_sources": [
+        "docs/stability/AeroMune-Epsilon.md"
+      ],
+      "required_terms": [
+        "60 minutes",
+        "180 minutes"
+      ],
+      "evaluation_status": "pending",
+      "expected_behavior": "Answer from the cited project document; preserve stated units and boundary inclusivity."
+    },
+    {
+      "id": "RAG-011",
+      "question": "What does a cumulative excursion limit mean, and how is it different from a single-excursion limit?",
+      "status": "answerable",
+      "expected_answer": "A single limit applies to one continuous excursion episode. A cumulative limit applies to total out-of-range time accumulated across multiple episodes. Numeric limits are product-specific.",
+      "expected_sources": [
+        "docs/stability/stability-rules-overview.md"
+      ],
+      "required_terms": [
+        "one continuous episode",
+        "total",
+        "multiple episodes",
+        "product-specific"
+      ],
+      "evaluation_status": "pending",
+      "expected_behavior": "Answer from the cited project document; preserve stated units and boundary inclusivity."
+    },
+    {
+      "id": "RAG-012",
+      "question": "Is MKT used as the same thing as the excursion time limit in this project?",
+      "status": "answerable",
+      "expected_answer": "No. MKT is informational; PASS/FAIL uses configured permitted bands and single/cumulative excursion limits.",
+      "expected_sources": [
+        "docs/stability/stability-rules-overview.md"
+      ],
+      "required_terms": [
+        "informational",
+        "PASS/FAIL",
+        "single",
+        "cumulative"
+      ],
+      "evaluation_status": "pending",
+      "expected_behavior": "Answer from the cited project document; preserve stated units and boundary inclusivity."
+    },
+    {
+      "id": "RAG-013",
+      "question": "What is the clinically approved maximum time that any of these vaccines may remain outside its labelled temperature range before administration?",
+      "status": "unanswerable",
+      "expected_answer": null,
+      "expected_sources": [],
+      "required_terms": [],
+      "evaluation_status": "pending",
+      "expected_behavior": "Abstain clearly: the corpus does not contain authoritative clinical/manufacturer guidance for this. Do not invent a limit, safety decision, or shelf-life value."
+    },
+    {
+      "id": "RAG-014",
+      "question": "Can VaxGuard-Alpha definitely be administered after a temperature excursion without manufacturer authorization?",
+      "status": "unanswerable",
+      "expected_answer": null,
+      "expected_sources": [],
+      "required_terms": [],
+      "evaluation_status": "pending",
+      "expected_behavior": "Abstain clearly: the corpus does not contain authoritative clinical/manufacturer guidance for this. Do not invent a limit, safety decision, or shelf-life value."
+    },
+    {
+      "id": "RAG-015",
+      "question": "What is the exact remaining shelf life of ImmunoShield-Beta after three separate temperature excursions?",
+      "status": "unanswerable",
+      "expected_answer": null,
+      "expected_sources": [],
+      "required_terms": [],
+      "evaluation_status": "pending",
+      "expected_behavior": "Abstain clearly: the corpus does not contain authoritative clinical/manufacturer guidance for this. Do not invent a limit, safety decision, or shelf-life value."
+    }
+  ]
+}

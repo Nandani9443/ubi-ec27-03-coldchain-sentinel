@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -67,3 +68,62 @@ class ApprovalResponse(BaseModel):
 class DispositionApprovalResponse(BaseModel):
     disposition: DispositionResponse
     approval: ApprovalResponse
+
+
+class AgentTraceToolCall(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    sequence_number: int
+    tool: str
+    arguments: dict[str, Any] | None = None
+    status: str
+    output: dict[str, Any] | None = None
+    error: dict[str, Any] | None = None
+
+
+class AgentTraceCitation(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    citation_id: str
+    chunk_id: int | None = None
+    source_name: str | None = None
+    source_path: str | None = None
+    section_title: str | None = None
+
+
+class AgentTraceEvidenceQuote(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    citation_id: str
+    candidate_index: int | None = None
+    chunk_id: int | None = None
+    source_name: str | None = None
+    source_path: str | None = None
+    section_title: str | None = None
+    quote: str
+
+
+class AgentTraceRecommendation(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    proposed_action: DispositionAction | None = None
+    gold_status: str | None = None
+    rationale: str | None = None
+    findings: str | None = None
+    evidence_interpretation: str | None = None
+    citations: list[AgentTraceCitation] = Field(default_factory=list)
+    evidence_quotes: list[AgentTraceEvidenceQuote] = Field(default_factory=list)
+
+
+class DispositionAgentTraceResponse(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    disposition_id: int
+    available: bool
+    run_id: str | None = None
+    shipment_id: str | None = None
+    recorded_at: datetime | str | None = None
+    tool_calls: list[AgentTraceToolCall] = Field(default_factory=list)
+    recommendation: AgentTraceRecommendation | None = None
+    validation: dict[str, Any] | None = None
+    draft_creation: dict[str, Any] | None = None

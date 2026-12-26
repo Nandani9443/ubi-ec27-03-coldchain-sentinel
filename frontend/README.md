@@ -12,7 +12,7 @@ Copy-Item .env.example .env
 ```
 
 Set `VITE_API_BASE_URL` in `.env` to the FastAPI origin. It defaults in the
-application to `http://localhost:8000`. Do not place backend secrets in Vite
+application to `http://127.0.0.1:8000`. Do not place backend secrets in Vite
 environment variables; variables prefixed with `VITE_` are exposed to browsers.
 
 ## Development

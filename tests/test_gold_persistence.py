@@ -17,7 +17,11 @@ from coldchain_sentinel.database.models import (
 from coldchain_sentinel.pipeline.excursion_detection import detect_shipment_excursions
 from coldchain_sentinel.pipeline.exposure_calculation import ShipmentCoverage, calculate_exposure
 from coldchain_sentinel.pipeline.gold_persistence import persist_shipment_gold
-from coldchain_sentinel.pipeline.mkt_calculation import calculate_shipment_mkt
+from coldchain_sentinel.pipeline.mkt_calculation import (
+    MKTCalculationStatus,
+    MKTResultScope,
+    calculate_shipment_mkt,
+)
 from coldchain_sentinel.pipeline.product_rule_evaluation import evaluate_product_rules
 from coldchain_sentinel.product_stability import load_product_stability_rules
 
@@ -77,6 +81,65 @@ def test_incomplete_episode_mapping_has_null_end_and_duration() -> None:
     assert row.end_time is None and row.duration_minutes is None
 
 
+def test_gold_evaluation_reason_codes_are_persisted_from_g5_result() -> None:
+    _, detection, exposure, mkt, evaluation, peak = _results(
+        "SHP-X", [(0, "9"), (5, "8")]
+    )
+    session = CaptureSession()
+    persist_shipment_gold(
+        session,
+        "SHP-X",
+        detection,
+        exposure,
+        mkt,
+        evaluation,
+        total_readings=2,
+        peak_temperature_c=peak,
+    )
+    summary = next(
+        item for item in session.added if isinstance(item, ShipmentExcursionSummary)
+    )
+    assert summary.evaluation_reasons == [
+        {"code": reason.code, "explanation": reason.explanation}
+        for reason in evaluation.reasons
+    ]
+
+
+@pytest.mark.parametrize("scope", list(MKTResultScope))
+def test_mkt_scope_is_persisted_with_gold_value(scope: MKTResultScope) -> None:
+    _, detection, exposure, mkt, evaluation, peak = _results(
+        "SHP-X", [(0, "9"), (5, "8")]
+    )
+    session = CaptureSession()
+    persist_shipment_gold(
+        session,
+        "SHP-X",
+        detection,
+        exposure,
+        replace(
+            mkt,
+            scope=scope,
+            status=(
+                MKTCalculationStatus.NOT_EVALUATED
+                if scope is MKTResultScope.NOT_EVALUATED
+                else MKTCalculationStatus.CALCULATED
+            ),
+            mkt_celsius=(None if scope is MKTResultScope.NOT_EVALUATED else mkt.mkt_celsius),
+            display_mkt_celsius=(
+                None if scope is MKTResultScope.NOT_EVALUATED else mkt.display_mkt_celsius
+            ),
+            coverage_complete=scope is MKTResultScope.COMPLETE_SHIPMENT,
+        ),
+        evaluation,
+        total_readings=2,
+        peak_temperature_c=peak,
+    )
+    summary = next(
+        item for item in session.added if isinstance(item, ShipmentExcursionSummary)
+    )
+    assert summary.mkt_scope == scope.value
+
+
 @pytest.fixture
 def gold_db(isolated_postgres_connection):
     connection = isolated_postgres_connection
@@ -86,6 +149,14 @@ def gold_db(isolated_postgres_connection):
     columns = {column["name"] for column in inspect(connection).get_columns("excursions")}
     if "episode_status" not in columns:
         pytest.fail("Isolated test database lacks G6 migration b61f4c6e2a10")
+    summary_columns = {
+        column["name"]
+        for column in inspect(connection).get_columns("shipment_excursion_summary")
+    }
+    if "evaluation_reasons" not in summary_columns:
+        pytest.fail("Isolated test database lacks Gold evaluation reason migration c5d8a2b137e4")
+    if "mkt_scope" not in summary_columns:
+        pytest.fail("Isolated test database lacks MKT scope migration d82f1b7c9a30")
     return connection
 
 

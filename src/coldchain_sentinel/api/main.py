@@ -7,6 +7,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from coldchain_sentinel.api.routers.auth import router as auth_router
+from coldchain_sentinel.api.routers.assistant import router as assistant_router
 from coldchain_sentinel.api.routers.dispositions import router as dispositions_router
 from coldchain_sentinel.api.routers.dashboard import router as dashboard_router
 from coldchain_sentinel.api.routers.health import router as health_router
@@ -45,6 +46,7 @@ app.include_router(shipments_router)
 app.include_router(auth_router)
 app.include_router(uploads_router)
 app.include_router(dispositions_router)
+app.include_router(assistant_router)
 
 
 @app.middleware("http")

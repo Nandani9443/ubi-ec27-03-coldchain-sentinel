@@ -43,51 +43,41 @@ It covers:
 
 ### 4.2 Data Quality Validation
 
-1. The system validates incoming readings.
-2. Invalid or incomplete records are identified through data quality checks.
-3. Missing readings and time gaps are evaluated.
-4. Validated readings are processed into the Silver data layer.
-5. Data quality results are retained for traceability.
+1. Silver validates required fields, timestamps, shipment/product references, numeric temperatures, units, duplicates, and the physical temperature range (-80 ?C to 60 ?C).
+2. Silver normalizes accepted readings to Celsius, retains original temperature/unit and source provenance, and persists data-quality findings.
+3. Silver detects and persists gaps strictly greater than 15 minutes. Gold reuses these shipment-level gap results; it does not create duplicate gap findings or infer readings across a gap.
+4. Invalid or incomplete input is not silently treated as valid evidence. A failed check or incomplete coverage can result in Gold `NOT_EVALUATED` unless another validated condition conclusively establishes `FAIL`.
 
-### 4.3 Temperature Excursion Evaluation
+### 4.3 Gold Evaluation (G1?G5)
 
-The Gold processing layer evaluates temperature readings against the configured product stability rules.
+The configured product rules are maintained in `config/product_stability_rules.json`. Product bands and duration limits are **PROJECT ASSUMPTIONS ? NOT REAL PHARMACEUTICAL GUIDANCE**.
 
-The system calculates:
+- **G1** loads and validates the product-specific normal range, permitted HIGH/LOW bands, duration limits, and cumulative scope.
+- **G2** detects directional HIGH/LOW events and groups consecutive out-of-normal readings into continuous episodes. A direct HIGH-to-LOW transition remains one episode and does not reset its single-episode timer. A normal reading closes an episode at the first normal reading. A gap greater than 15 minutes closes the prior episode at its last observed out-of-range timestamp and marks it `GAP_AFFECTED`; later out-of-range readings start a new episode. An episode still out of range at the end of available readings is `INCOMPLETE`, with no fabricated end timestamp or duration.
+- **G3** calculates duration per continuous episode and cumulative exposure using the configured product scope. A shared HIGH + LOW policy counts an episode once. A HIGH-only policy counts only supported HIGH exposure. Current G3 raises an unsupported-attribution error when one continuous episode contains both HIGH and LOW events; Gold does not silently persist a new evaluation for that input. The single-event limit applies to one continuous episode; cumulative duration totals exposure across multiple distinct episodes under the configured scope.
+- **G4** calculates MKT as supporting information. It reports `COMPLETE_SHIPMENT`, `OBSERVED_ONLY`, or `NOT_EVALUATED`; it does not interpolate over gaps and does not independently set product-rule PASS/FAIL.
+- **G5** evaluates permitted bands, continuous-episode and cumulative limits, and evidence completeness. It returns `PASS`, `FAIL`, or `NOT_EVALUATED`. A permitted excursion is not automatically a failure; incomplete coverage is not a pass.
 
-- Excursion duration.
-- Peak temperature.
-- Mean Kinetic Temperature (MKT).
-- Single excursion exposure.
-- Cumulative excursion exposure.
-- Product rule evaluation status.
-
-The configured product rules are maintained in:
-
-`config/product_stability_rules.json`
-
-These thresholds are fictional project assumptions.
+Silver owns physical-range and data-quality validation. Gold consumes accepted Silver readings and persisted coverage evidence. The system must not invent readings or exposure across missing intervals.
 
 ### 4.4 Disposition Recommendation
 
-The system generates a proposed disposition based on the persisted Gold evaluation:
+The provisional deterministic project mapping is:
 
-| Gold evaluation | Proposed disposition |
+| Persisted Gold evaluation | Proposed disposition |
 |---|---|
 | PASS | RELEASE |
 | FAIL | QUARANTINE |
 | NOT_EVALUATED | QUARANTINE |
 
-A recommendation is not a final shipment decision.
+This is a **PROJECT ASSUMPTION ? NOT REAL PHARMACEUTICAL GUIDANCE**, not a validated pharmaceutical SOP. The Agent may prepare a cited draft from persisted Gold results and eligible SOP/stability evidence. It must not recalculate Gold, finalize a disposition, or propose `REJECT`; no documented Agent trigger for `REJECT` exists.
 
 ### 4.5 Human Approval
 
-1. An authorized approver reviews the proposed disposition.
-2. The approver reviews the available shipment and excursion information.
-3. The approver may approve or reject the recommendation.
-4. The system records the final decision, approver identity, timestamp, and corresponding audit event.
-
-No shipment is considered finally released solely because its Gold evaluation is PASS.
+1. Only an authenticated, authorized QA approver with the `APPROVER` role may finalize a disposition.
+2. The approver reviews the pending recommendation and evidence, then approves with a final action or rejects the recommendation.
+3. A standard user cannot approve or reject. No shipment is finally released solely because Gold is PASS or because the Agent drafted RELEASE.
+4. Approval/rejection, actor, timestamp, action and audit event are persisted transactionally. Human approval remains mandatory.
 
 ## 5. Audit and Traceability
 
