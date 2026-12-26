@@ -11,3 +11,5 @@ tests
 docs
 data
 migrations
+!migrations/
+!migrations/**
