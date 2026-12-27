@@ -8,9 +8,14 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Literal
 
-_DEFAULT_RULES_PATH = (
-    Path(__file__).resolve().parents[2] / "config" / "product_stability_rules.json"
-)
+def _default_rules_path() -> Path:
+    """Locate rules in a source checkout or the configured container workdir."""
+    filename = Path("config") / "product_stability_rules.json"
+    candidates = (
+        Path(__file__).resolve().parents[2] / filename,
+        Path.cwd() / filename,
+    )
+    return next((candidate for candidate in candidates if candidate.is_file()), candidates[0])
 _SINGLE_EVENT_APPLICABILITY = {"continuous_out_of_range_episode"}
 _CUMULATIVE_SCOPES = {"low_and_high_events_shared", "high_events_only"}
 
@@ -400,7 +405,7 @@ def load_product_stability_rules(
     If path is omitted, load config/product_stability_rules.json relative to the
     repository, independent of the caller's current working directory.
     """
-    config_path = Path(path) if path is not None else _DEFAULT_RULES_PATH
+    config_path = Path(path) if path is not None else _default_rules_path()
     try:
         raw = config_path.read_text(encoding="utf-8")
     except FileNotFoundError:

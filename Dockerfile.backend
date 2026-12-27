@@ -8,6 +8,7 @@ COPY pyproject.toml ./
 COPY src/ ./src/
 COPY migrations/ ./migrations/
 COPY alembic.ini ./
+COPY config/ ./config/
 
 RUN python -m pip install --no-cache-dir . \
     && groupadd --system app \
