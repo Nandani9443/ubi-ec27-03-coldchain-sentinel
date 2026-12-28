@@ -9,6 +9,7 @@ COPY src/ ./src/
 COPY migrations/ ./migrations/
 COPY alembic.ini ./
 COPY config/ ./config/
+COPY docs/ ./docs/
 
 RUN python -m pip install --no-cache-dir . \
     && groupadd --system app \

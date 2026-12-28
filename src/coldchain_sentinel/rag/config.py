@@ -90,7 +90,8 @@ def _bounded_int(name: str, default: str, *, minimum: int, maximum: int) -> int:
 
 def load_ingestion_settings(project_root: Path | None = None) -> IngestionSettings:
     """Load root ``.env`` defaults without overriding process environment values."""
-    root = (project_root or _PROJECT_ROOT).resolve()
+    configured_root = os.getenv("COLDCHAIN_PROJECT_ROOT")
+    root = (project_root or (Path(configured_root) if configured_root else _PROJECT_ROOT)).resolve()
     load_dotenv(root / ".env", override=False)
 
     base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434").strip().rstrip("/")

@@ -7,6 +7,7 @@ WORKDIR /app
 
 COPY pyproject.toml ./
 COPY src/ ./src/
+COPY config/ ./config/
 
 
 RUN python -m pip install --no-cache-dir . \
