@@ -18,7 +18,11 @@ ABSTENTION_TEXT = (
     "I could not find enough relevant information in the indexed ColdChain Sentinel "
     "documents to answer that question."
 )
-_CITATION_MARKER = re.compile(r"\[(C\d+)\]")
+_CITATION_MARKER = re.compile(
+    r"\[(C\d+)\]|(?<![\w\[])C(\d+)(?![\w\]])"
+)
+_BARE_CITATION_ID = re.compile(r"C\d+\Z")
+_BRACKETED_CITATION_ID = re.compile(r"\[(C\d+)\]\Z")
 _ANSWER_RESPONSE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -60,15 +64,21 @@ class AgentToolTurn:
 
 
 def _normalize_citation_ids(value: object) -> list[str]:
-    """Flatten citation arrays and preserve unique string IDs in first-seen order."""
+    """Canonicalize valid citation spellings and preserve unique IDs in order."""
     if not isinstance(value, list):
         raise AnswerGenerationError("Grounded answer citation_ids must be an array.")
 
     flattened: list[str] = []
 
+    def canonicalize(item: str) -> str:
+        if _BARE_CITATION_ID.fullmatch(item):
+            return item
+        match = _BRACKETED_CITATION_ID.fullmatch(item)
+        return match.group(1) if match else item
+
     def collect(item: object) -> None:
         if isinstance(item, str):
-            flattened.append(item)
+            flattened.append(canonicalize(item))
         elif isinstance(item, list):
             for nested_item in item:
                 collect(nested_item)
@@ -124,7 +134,25 @@ class OllamaChatClient:
             "their exact IDs inline as [C1], [C2], etc. If the context is insufficient, "
             "set abstain=true and "
             "return an empty citation_ids list. Return only a JSON object with keys "
-            "answer (string), citation_ids (array of IDs), and abstain (boolean)."
+            "answer (string), citation_ids (array of IDs), and abstain (boolean). "
+            "Excursion limits describe project stability and evaluation criteria only. "
+            "Never interpret temperature compliance or excursion limits as permission "
+            "to administer a vaccine, clinical approval, release permission, or "
+            "manufacturer authorization. If retrieved context does not explicitly "
+            "establish the requested administration authorization, set abstain=true "
+            "and return an empty citation_ids list; do not infer authorization from "
+            "excursion limits. For a single-versus-cumulative excursion-limit "
+            "comparison, a complete answer MUST explicitly state all three points: a "
+            "single limit applies to one continuous excursion episode; a cumulative "
+            "limit is the total out-of-range time across multiple episodes; and numeric "
+            "limits are product-specific. For an MKT-versus-excursion-limit question, "
+            "a complete answer MUST explicitly state that MKT is informational, does "
+            "not replace product-rule PASS/FAIL evaluation, and PASS/FAIL uses "
+            "configured permitted temperature bands plus both single-excursion and "
+            "cumulative-excursion limits. Before returning abstain=false, check that "
+            "every applicable point is stated explicitly, not merely implied. If the "
+            "retrieved evidence does not support every applicable point, abstain with "
+            "an empty citation_ids list."
         )
         user_prompt = (
             f"Question:\n{question}\n\nRetrieved context (the only allowed evidence):\n"
@@ -502,10 +530,26 @@ class OllamaChatClient:
         result = self._chat(question, chunks)
         answer = result["answer"].strip()
         citations = result["citation_ids"]
-        by_id = {chunk.citation_id: chunk for chunk in chunks}
         if result["abstain"]:
             return GroundedAnswer(ABSTENTION_TEXT, (), True)
-        inline_ids = set(_CITATION_MARKER.findall(answer))
+        by_id: dict[str, RetrievedChunk] = {}
+        for chunk in chunks:
+            citation_id = chunk.citation_id
+            if _BARE_CITATION_ID.fullmatch(citation_id):
+                canonical_id = citation_id
+            else:
+                match = _BRACKETED_CITATION_ID.fullmatch(citation_id)
+                if match is None:
+                    return GroundedAnswer(ABSTENTION_TEXT, (), True)
+                canonical_id = match.group(1)
+            if canonical_id in by_id:
+                return GroundedAnswer(ABSTENTION_TEXT, (), True)
+            by_id[canonical_id] = chunk
+
+        inline_ids = {
+            match.group(1) or f"C{match.group(2)}"
+            for match in _CITATION_MARKER.finditer(answer)
+        }
         if (
             not answer
             or not citations

@@ -1,0 +1,103 @@
+{
+  "evaluation": "AC-12 Focused RAG-011 and RAG-012 Evaluation",
+  "dataset": "tests\\test_question.json",
+  "database": {
+    "host": "localhost",
+    "port": 5433,
+    "database": "coldchain_test",
+    "user": "coldchain_test_user"
+  },
+  "selected_question_ids": [
+    "RAG-011",
+    "RAG-012"
+  ],
+  "summary": {
+    "total": 2,
+    "passed": 0,
+    "failed": 2,
+    "errors": 0,
+    "answerable": 2,
+    "unanswerable": 0,
+    "retrieval_hit_count": 2,
+    "retrieval_hit_applicable": 2,
+    "retrieval_hit_rate": 1.0,
+    "answer_correct_count": 0,
+    "answer_correct_applicable": 2,
+    "answer_correct_rate": 0.0,
+    "citation_correct_count": 2,
+    "citation_correct_applicable": 2,
+    "citation_correct_rate": 1.0,
+    "abstention_correct_count": 2,
+    "abstention_correct_applicable": 2,
+    "abstention_correct_rate": 1.0
+  },
+  "results": [
+    {
+      "id": "RAG-011",
+      "question": "What does a cumulative excursion limit mean, and how is it different from a single-excursion limit?",
+      "status": "answerable",
+      "answerable": true,
+      "answer": "A cumulative excursion limit is the total out-of-range time across multiple episodes, whereas a single-excursion limit applies to one continuous excursion episode. Numeric limits are product-specific.",
+      "abstained": false,
+      "retrieval_count": 10,
+      "retrieved_sources": [
+        "docs/stability/AeroMune-Epsilon.md",
+        "docs/stability/CryoVax-Gamma.md",
+        "docs/stability/ImmunoShield-Beta.md",
+        "docs/stability/UltraCold-Delta.md",
+        "docs/stability/VaxGuard-Alpha.md",
+        "docs/stability/stability-rules-overview.md"
+      ],
+      "expected_sources": [
+        "docs/stability/stability-rules-overview.md"
+      ],
+      "cited_sources": [
+        "docs/stability/AeroMune-Epsilon.md",
+        "docs/stability/CryoVax-Gamma.md",
+        "docs/stability/UltraCold-Delta.md",
+        "docs/stability/VaxGuard-Alpha.md",
+        "docs/stability/stability-rules-overview.md"
+      ],
+      "retrieval_hit": true,
+      "answer_correct": false,
+      "missing_required_terms": [
+        "one continuous episode"
+      ],
+      "citation_correct": true,
+      "abstention_correct": true,
+      "status_result": "FAIL",
+      "error": null
+    },
+    {
+      "id": "RAG-012",
+      "question": "Is MKT used as the same thing as the excursion time limit in this project?",
+      "status": "answerable",
+      "answerable": true,
+      "answer": "MKT is not used as the same thing as the excursion time limit in this project. MKT is a temperature-exposure summary calculated from observed logger readings and their time intervals, while the excursion time limit is used in product-rule evaluation to determine if a shipment passes or fails based on temperature compliance.",
+      "abstained": false,
+      "retrieval_count": 5,
+      "retrieved_sources": [
+        "docs/stability/mkt-calculation.md"
+      ],
+      "expected_sources": [
+        "docs/stability/mkt-calculation.md",
+        "docs/stability/stability-rules-overview.md"
+      ],
+      "cited_sources": [
+        "docs/stability/mkt-calculation.md"
+      ],
+      "retrieval_hit": true,
+      "answer_correct": false,
+      "missing_required_terms": [
+        "informational",
+        "PASS/FAIL",
+        "single",
+        "cumulative"
+      ],
+      "citation_correct": true,
+      "abstention_correct": true,
+      "status_result": "FAIL",
+      "error": null
+    }
+  ]
+}

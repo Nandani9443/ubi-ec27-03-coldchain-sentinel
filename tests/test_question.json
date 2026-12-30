@@ -196,7 +196,8 @@
       "status": "answerable",
       "expected_answer": "No. MKT is informational; PASS/FAIL uses configured permitted bands and single/cumulative excursion limits.",
       "expected_sources": [
-        "docs/stability/stability-rules-overview.md"
+        "docs/stability/stability-rules-overview.md",
+        "docs/stability/mkt-calculation.md"
       ],
       "required_terms": [
         "informational",

@@ -13,6 +13,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy.dialects import postgresql
 
+from coldchain_sentinel.api import assistant_service
 from coldchain_sentinel.api import dependencies
 from coldchain_sentinel.api.assistant_service import AssistantResult
 from coldchain_sentinel.api.routers import assistant as assistant_router
@@ -101,6 +102,85 @@ def test_semantic_retrieval_handles_empty_index_results():
     )
 
     assert found == []
+
+
+def test_conceptual_limit_question_reserves_top_k_slot_for_overview(monkeypatch):
+    product_chunks = [
+        RetrievedChunk(
+            f"C{index}",
+            index,
+            f"docs/stability/product-{index}.md",
+            f"product-{index}.md",
+            None,
+            0,
+            "Product-specific excursion values.",
+            0.95 - index / 100,
+        )
+        for index in range(1, 6)
+    ]
+    overview = RetrievedChunk(
+        "C1",
+        20,
+        "docs/stability/stability-rules-overview.md",
+        "stability-rules-overview.md",
+        "Implemented G1-G5 responsibilities",
+        2,
+        "A single limit applies to one continuous episode. A cumulative limit is "
+        "the total out-of-range time across multiple episodes. Numeric limits are "
+        "product-specific.",
+        0.7,
+    )
+    calls = []
+
+    def fake_retrieve(
+        query,
+        _session,
+        _settings,
+        *,
+        embed_query=None,
+        source_path_prefixes=(),
+        source_paths=(),
+    ):
+        calls.append((query, source_paths))
+        return [overview] if source_paths else product_chunks
+
+    class Chat:
+        def answer(self, _question, chunks):
+            return SimpleNamespace(
+                answer="Evidence-grounded answer.",
+                abstained=False,
+                citations=tuple(chunks),
+            )
+
+    monkeypatch.setattr(assistant_service, "retrieve_chunks", fake_retrieve)
+    settings = _settings(retrieval_top_k=5)
+    result = assistant_service.ask_question(
+        "What does a cumulative excursion limit mean, and how is it different from "
+        "a single-excursion limit?",
+        object(),
+        settings=settings,
+        chat_client=Chat(),
+    )
+
+    assert calls == [
+        (
+            "What does a cumulative excursion limit mean, and how is it different from "
+            "a single-excursion limit?",
+            (),
+        ),
+        (
+            "What does a cumulative excursion limit mean, and how is it different from "
+            "a single-excursion limit?",
+            ("docs/stability/stability-rules-overview.md",),
+        ),
+    ]
+    assert result.retrieved_count == 5
+    assert result.top_k == 5
+    assert any(
+        chunk.source_path == "docs/stability/stability-rules-overview.md"
+        for chunk in result.citations
+    )
+    assert len({chunk.citation_id for chunk in result.citations}) == 5
 
 
 def test_agent_retrieval_source_filters_are_in_sql_before_top_k():
@@ -193,8 +273,171 @@ def test_grounded_generation_maps_only_retrieved_citation_ids():
         "additionalProperties": False,
     }
     assert captured["request"]["options"]["temperature"] == 0.1
-    assert "only the retrieved context" in captured["request"]["messages"][0]["content"]
+    system_prompt = captured["request"]["messages"][0]["content"]
+    assert "only the retrieved context" in system_prompt
+    assert "a complete answer MUST explicitly state all three points" in system_prompt
+    assert "numeric limits are product-specific" in system_prompt
+    assert "does not replace product-rule PASS/FAIL evaluation" in system_prompt
+    assert "both single-excursion and cumulative-excursion limits" in system_prompt
+    assert "every applicable point is stated explicitly, not merely implied" in system_prompt
     assert "Keep the project sample" in captured["request"]["messages"][1]["content"]
+
+
+def test_excursion_limits_alone_cannot_establish_administration_authorization():
+    captured = {}
+    source = RetrievedChunk(
+        "C1",
+        17,
+        "docs/stability/VaxGuard-Alpha.md",
+        "VaxGuard-Alpha.md",
+        "Excursion rule assumptions",
+        0,
+        "Maximum single-excursion duration: 30 minutes. "
+        "Maximum cumulative excursion duration: 90 minutes.",
+        0.9,
+    )
+    client = _client_with_answer(
+        {"answer": "", "citation_ids": [], "abstain": True}, captured
+    )
+
+    result = client.answer(
+        "Can VaxGuard-Alpha definitely be administered after an excursion without "
+        "manufacturer authorization?",
+        [source],
+    )
+
+    system_prompt = captured["request"]["messages"][0]["content"]
+    assert result.abstained is True
+    assert result.citations == ()
+    assert (
+        "Excursion limits describe project stability and evaluation criteria only"
+        in system_prompt
+    )
+    assert (
+        "Never interpret temperature compliance or excursion limits as permission"
+        in system_prompt
+    )
+    assert "manufacturer authorization" in system_prompt
+    assert "set abstain=true" in system_prompt
+    assert "return an empty citation_ids list" in system_prompt
+
+
+@pytest.mark.parametrize(
+    ("question", "source_text", "answer"),
+    [
+        (
+            "What are the single-excursion and cumulative excursion limits for "
+            "VaxGuard-Alpha?",
+            "Maximum continuous out-of-range episode duration: 30 minutes, inclusive. "
+            "Maximum cumulative duration: 90 minutes, inclusive.",
+            "The documented limits are 30 minutes for a single excursion and 90 "
+            "minutes cumulative [C1].",
+        ),
+        (
+            "What are the single and cumulative excursion limits for "
+            "ImmunoShield-Beta?",
+            "Maximum continuous out-of-range episode duration: 45 minutes, inclusive. "
+            "Maximum cumulative duration: 120 minutes, inclusive.",
+            "The documented limits are 45 minutes for a single excursion and 120 "
+            "minutes cumulative [C1].",
+        ),
+    ],
+)
+def test_excursion_limits_remain_answerable_when_explicitly_documented(
+    question, source_text, answer
+):
+    captured = {}
+    source = RetrievedChunk(
+        "C1",
+        18,
+        "docs/stability/product.md",
+        "product.md",
+        "Excursion rule assumptions",
+        0,
+        source_text,
+        0.9,
+    )
+    client = _client_with_answer(
+        {"answer": answer, "citation_ids": ["C1"], "abstain": False}, captured
+    )
+
+    result = client.answer(question, [source])
+
+    assert result.abstained is False
+    assert result.answer == answer
+    assert result.citations == (source,)
+    assert source_text in captured["request"]["messages"][1]["content"]
+
+
+def test_single_vs_cumulative_answer_states_all_required_concepts():
+    source = RetrievedChunk(
+        "C1",
+        21,
+        "docs/stability/stability-rules-overview.md",
+        "stability-rules-overview.md",
+        "Implemented G1-G5 responsibilities",
+        2,
+        "The single-event limit applies to one continuous episode; cumulative "
+        "duration is the total across multiple distinct episodes under the "
+        "configured scope. Numeric limits are product-specific.",
+        0.9,
+    )
+    answer = (
+        "A single limit applies to one continuous excursion episode. A cumulative "
+        "limit applies to the total out-of-range time across multiple episodes. "
+        "Numeric excursion limits are product-specific [C1]."
+    )
+    client = _client_with_answer(
+        {"answer": answer, "citation_ids": ["C1"], "abstain": False}
+    )
+
+    result = client.answer(
+        "What does a cumulative excursion limit mean, and how is it different from "
+        "a single-excursion limit?",
+        [source],
+    )
+
+    assert result.abstained is False
+    assert "one continuous excursion episode" in result.answer
+    assert "total out-of-range time across multiple episodes" in result.answer
+    assert "product-specific" in result.answer
+    assert result.citations == (source,)
+
+
+def test_mkt_is_informational_and_gold_rules_determine_pass_fail():
+    source = RetrievedChunk(
+        "C1",
+        19,
+        "docs/stability/mkt-calculation.md",
+        "mkt-calculation.md",
+        "Relationship to Gold evaluation",
+        0,
+        "MKT does not independently determine a product-rule PASS or FAIL. "
+        "G5 evaluates the configured product bands and duration limits.",
+        0.9,
+    )
+    answer = (
+        "No. MKT is informational; PASS/FAIL uses configured permitted bands and "
+        "single/cumulative excursion limits. MKT is not the same thing as an "
+        "excursion time limit [C1]."
+    )
+    client = _client_with_answer(
+        {"answer": answer, "citation_ids": ["C1"], "abstain": False}
+    )
+
+    result = client.answer(
+        "Is MKT used as the same thing as the excursion time limit in this project?",
+        [source],
+    )
+
+    assert result.abstained is False
+    assert result.answer == answer
+    assert "MKT is informational" in result.answer
+    assert "PASS/FAIL" in result.answer
+    assert "configured permitted bands" in result.answer
+    assert "single/cumulative excursion limits" in result.answer
+    assert "not the same thing as an excursion time limit" in result.answer
+    assert result.citations == (source,)
 
 
 def test_structured_response_uses_caller_json_schema():
@@ -657,6 +900,66 @@ def test_grounded_generation_accepts_matching_inline_citation():
 
     assert result.abstained is False
     assert result.citations == (source,)
+
+
+@pytest.mark.parametrize(
+    ("retrieved_id", "model_id", "answer"),
+    [
+        ("C1", "[C1]", "The source states this [C1]."),
+        ("[C1]", "C1", "The source states this C1."),
+        ("C1", "[C1]", "The source states this C1."),
+    ],
+)
+def test_grounded_generation_normalizes_equivalent_citation_spellings(
+    retrieved_id, model_id, answer
+):
+    source = RetrievedChunk(
+        retrieved_id, 1, "docs/sop/x.md", "x.md", None, 0, "evidence", 0.9
+    )
+    client = _client_with_answer(
+        {"answer": answer, "citation_ids": [model_id], "abstain": False}
+    )
+
+    result = client.answer("question", [source])
+
+    assert result.abstained is False
+    assert result.answer == answer
+    assert result.citations == (source,)
+
+
+def test_grounded_generation_rejects_unknown_bracketed_citation_id():
+    source = RetrievedChunk("C1", 1, "docs/sop/x.md", "x.md", None, 0, "evidence", 0.9)
+    client = _client_with_answer(
+        {
+            "answer": "The source states this [C99].",
+            "citation_ids": ["[C1]"],
+            "abstain": False,
+        }
+    )
+
+    result = client.answer("question", [source])
+
+    assert result.abstained is True
+    assert result.citations == ()
+
+
+def test_grounded_generation_rejects_inconsistent_inline_citation_spellings():
+    sources = [
+        RetrievedChunk("C1", 1, "docs/sop/one.md", "one.md", None, 0, "first", 0.9),
+        RetrievedChunk("C2", 2, "docs/sop/two.md", "two.md", None, 0, "second", 0.8),
+    ]
+    client = _client_with_answer(
+        {
+            "answer": "The source states this [C2].",
+            "citation_ids": ["[C1]"],
+            "abstain": False,
+        }
+    )
+
+    result = client.answer("question", sources)
+
+    assert result.abstained is True
+    assert result.citations == ()
 
 
 def test_unsupported_answer_citation_forces_abstention():

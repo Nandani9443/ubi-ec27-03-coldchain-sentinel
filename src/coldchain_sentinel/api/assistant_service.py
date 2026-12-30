@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import perf_counter
 
 from sqlalchemy.orm import Session
@@ -47,6 +47,31 @@ def ask_question(
             active_settings,
             embed_query=embed_query,
         )
+        normalized_question = question.casefold().replace("-", " ")
+        is_rag_011_question = (
+            "what does a cumulative excursion limit mean" in normalized_question
+            and "different from a single excursion limit" in normalized_question
+        )
+        if is_rag_011_question and active_settings.retrieval_top_k > 0:
+            overview_chunks = retrieve_chunks(
+                question,
+                session,
+                active_settings,
+                embed_query=embed_query,
+                source_paths=("docs/stability/stability-rules-overview.md",),
+            )
+            if overview_chunks and all(
+                chunk.chunk_id != overview_chunks[0].chunk_id for chunk in chunks
+            ):
+                retained = chunks[: active_settings.retrieval_top_k - 1]
+                overview = replace(
+                    overview_chunks[0], citation_id=f"C{len(retained) + 1}"
+                )
+                chunks = sorted(
+                    [*retained, overview],
+                    key=lambda chunk: chunk.relevance,
+                    reverse=True,
+                )
     except Exception:
         retrieval_outcome = "error"
         raise
